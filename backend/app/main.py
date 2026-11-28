@@ -3,6 +3,7 @@ from fastapi import FastAPI
 from app.config import settings
 
 from app.routes.prescription import router as prescription_router
+from app.routes.speech import router as speech_router
 
 
 app = FastAPI(
@@ -12,6 +13,7 @@ app = FastAPI(
 )
 
 app.include_router(prescription_router)
+app.include_router(speech_router)
 
 
 @app.get("/api/health")
