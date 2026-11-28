@@ -1,6 +1,8 @@
 import { useState } from "react";
+
 import Header from "./components/Header";
 import StartPage from "./pages/StartPage";
+import RecordingPage from "./pages/RecordingPage";
 
 import type { Patient, Screen } from "./types";
 
@@ -13,6 +15,20 @@ export default function App() {
     setScreen("recording");
   }
 
+  function resetConsultation() {
+    setPatient(null);
+    setScreen("start");
+  }
+
+  function handleRecordingComplete(audio: Blob) {
+    console.log("Recording captured successfully");
+    console.log("Audio size:", audio.size, "bytes");
+    console.log("Audio type:", audio.type);
+
+    // API integration comes in M2.3.
+    alert("Audio captured successfully!");
+  }
+
   return (
     <div className="min-h-screen bg-background">
       <Header />
@@ -22,33 +38,11 @@ export default function App() {
       )}
 
       {screen === "recording" && patient && (
-        <main className="mx-auto max-w-lg px-5 py-16 text-center">
-          <h2 className="font-heading text-2xl font-bold">
-            Consultation started
-          </h2>
-
-          <p className="mt-3 text-muted">
-            Patient: {patient.name}
-          </p>
-
-          <p className="mt-2 text-sm text-muted">
-            Language: {patient.language}
-          </p>
-
-          <p className="mt-6 text-primary">
-            Recording interface coming next.
-          </p>
-
-          <button
-            onClick={() => {
-              setPatient(null);
-              setScreen("start");
-            }}
-            className="mt-8 rounded-xl border border-line bg-white px-6 py-3"
-          >
-            Go back
-          </button>
-        </main>
+        <RecordingPage
+          patient={patient}
+          onBack={resetConsultation}
+          onComplete={handleRecordingComplete}
+        />
       )}
     </div>
   );
