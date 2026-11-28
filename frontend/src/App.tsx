@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import Header from "./components/Header";
 import StartPage from "./pages/StartPage";
-import RecordingPage from "./pages/RecordingPage";
+import StreamingTestPage from "./pages/StreamingTestPage";
 
 import type { Patient, Screen } from "./types";
 
@@ -20,14 +20,7 @@ export default function App() {
     setScreen("start");
   }
 
-  function handleRecordingComplete(audio: Blob) {
-    console.log("Recording captured successfully");
-    console.log("Audio size:", audio.size, "bytes");
-    console.log("Audio type:", audio.type);
 
-    // API integration comes in M2.3.
-    alert("Audio captured successfully!");
-  }
 
   return (
     <div className="min-h-screen bg-background">
@@ -38,10 +31,8 @@ export default function App() {
       )}
 
       {screen === "recording" && patient && (
-        <RecordingPage
-          patient={patient}
+        <StreamingTestPage
           onBack={resetConsultation}
-          onComplete={handleRecordingComplete}
         />
       )}
     </div>
