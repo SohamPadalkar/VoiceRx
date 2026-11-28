@@ -1,25 +1,55 @@
-import { Mic } from 'lucide-react'
+import { useState } from "react";
+import Header from "./components/Header";
+import StartPage from "./pages/StartPage";
 
-function App() {
+import type { Patient, Screen } from "./types";
+
+export default function App() {
+  const [screen, setScreen] = useState<Screen>("start");
+  const [patient, setPatient] = useState<Patient | null>(null);
+
+  function startConsultation(patientData: Patient) {
+    setPatient(patientData);
+    setScreen("recording");
+  }
+
   return (
-      <main className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6">
-        <div className="p-5 rounded-2xl bg-teal-600 text-white">
-          <Mic size={36} />
-        </div>
+    <div className="min-h-screen bg-background">
+      <Header />
 
-        <h1 className="mt-5 text-4xl font-bold text-slate-900">
-          Voice<span className="text-teal-600">Rx</span>
-        </h1>
+      {screen === "start" && (
+        <StartPage onStart={startConsultation} />
+      )}
 
-        <p className="mt-3 text-slate-500 text-center">
-          From spoken consultations to understood prescriptions.
-        </p>
+      {screen === "recording" && patient && (
+        <main className="mx-auto max-w-lg px-5 py-16 text-center">
+          <h2 className="font-heading text-2xl font-bold">
+            Consultation started
+          </h2>
 
-        <div className="mt-8 rounded-full bg-teal-100 px-4 py-2 text-sm text-teal-700">
-          System initialized
-        </div>
-      </main>
-  )
+          <p className="mt-3 text-muted">
+            Patient: {patient.name}
+          </p>
+
+          <p className="mt-2 text-sm text-muted">
+            Language: {patient.language}
+          </p>
+
+          <p className="mt-6 text-primary">
+            Recording interface coming next.
+          </p>
+
+          <button
+            onClick={() => {
+              setPatient(null);
+              setScreen("start");
+            }}
+            className="mt-8 rounded-xl border border-line bg-white px-6 py-3"
+          >
+            Go back
+          </button>
+        </main>
+      )}
+    </div>
+  );
 }
-
-export default App

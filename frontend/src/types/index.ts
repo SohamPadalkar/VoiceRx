@@ -1,0 +1,53 @@
+export type Language = "hi-IN" | "mr-IN" | "en-IN";
+
+export type Screen =
+  | "start"
+  | "recording"
+  | "review"
+  | "done";
+
+export interface Patient {
+  name: string;
+  phone: string;
+  language: Language;
+  consent: boolean;
+}
+
+export interface Medicine {
+  id: string;
+  name: string | null;
+  strength: string | null;
+  dose: string | null;
+  dose_unit: string | null;
+  route: string | null;
+  frequency: string | null;
+  timings: string[];
+  food_timing: string | null;
+  days: number | null;
+  instructions: string | null;
+}
+
+export interface Prescription {
+  medicines: Medicine[];
+  advice: string[];
+  follow_up: string | null;
+}
+
+export interface ValidationIssue {
+  medicine_id: string | null;
+  field: string;
+  message: string;
+  severity: "warning" | "blocking";
+}
+
+export interface ExtractionResponse {
+  prescription: Prescription;
+  issues: ValidationIssue[];
+  requires_review: boolean;
+}
+
+export interface TranscriptionResponse {
+  transcript: string;
+  language_code: string | null;
+  request_id: string | null;
+}
