@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import {
   ArrowLeft,
@@ -9,15 +9,25 @@ import {
   CheckCircle2,
   RotateCcw,
   ArrowRight,
+  AudioLines,
+  LoaderCircle,
 } from "lucide-react";
 
-import { useRecorder } from "../hooks/useRecorder";
+import { useStreamingRecorder } from "../hooks/useStreamingRecorder";
+
+import {
+  parseTranscript,
+  getFinalTranscript,
+} from "../services/transcript";
+
 import type { Patient } from "../types";
 
 interface RecordingPageProps {
   patient: Patient;
   onBack: () => void;
-  onComplete: (audio: Blob) => void;
+  onComplete: (transcript: string) => void;
+  isProcessing: boolean;
+  processingError: string | null;
 }
 
 const languageLabels = {
@@ -30,54 +40,87 @@ export default function RecordingPage({
   patient,
   onBack,
   onComplete,
+  isProcessing,
+  processingError,
 }: RecordingPageProps) {
-
   const {
-    isRecording,
-    isStarting,
+    status,
     seconds,
-    audioBlob,
+    events,
     error,
     startRecording,
     stopRecording,
-  } = useRecorder();
+  } = useStreamingRecorder();
 
-  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const transcriptEndRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!audioBlob) {
-      setAudioUrl(null);
-      return;
-    }
+  const segments = useMemo(
+    () => parseTranscript(events),
+    [events]
+  );
 
-    const url = URL.createObjectURL(audioBlob);
-    setAudioUrl(url);
+  const finalTranscript = useMemo(
+    () => getFinalTranscript(segments),
+    [segments]
+  );
 
-    return () => URL.revokeObjectURL(url);
-  }, [audioBlob]);
+  const hasUnfinishedSegments = segments.some(
+    (segment) => !segment.isFinal
+  );
+
+  const isRecording = status === "recording";
+
+  const isBusy =
+    status === "connecting" ||
+    status === "finishing" ||
+    isProcessing;
 
   const formattedTime =
-    `${Math.floor(seconds / 60).toString().padStart(2, "0")}:` +
-    `${(seconds % 60).toString().padStart(2, "0")}`;
+    `${Math.floor(seconds / 60)
+      .toString()
+      .padStart(2, "0")}:` +
+    `${(seconds % 60)
+      .toString()
+      .padStart(2, "0")}`;
+
+  useEffect(() => {
+    transcriptEndRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "nearest",
+    });
+  }, [segments]);
 
   function handleBack() {
-    if (isRecording || audioBlob) {
-      if (!window.confirm("Discard this recording?")) return;
+    if (isProcessing) return;
+
+    if (status !== "idle") {
+      if (!window.confirm("Discard this consultation?")) {
+        return;
+      }
     }
 
-    stopRecording();
     onBack();
   }
 
+  const statusLabel = {
+    idle: "Ready to listen",
+    connecting: "Connecting microphone...",
+    recording: "Listening to you...",
+    finishing: "Finalising transcript...",
+    completed: "Recording complete",
+    error: "Recording interrupted",
+  }[status];
+
   return (
-    <main className="mx-auto max-w-lg px-5 py-8">
+    <main className="mx-auto max-w-2xl px-5 py-8">
 
       {/* Navigation */}
 
       <div className="mb-6 flex items-center justify-between">
         <button
           onClick={handleBack}
-          className="flex items-center gap-2 text-sm text-muted hover:text-ink"
+          disabled={isProcessing}
+          className="flex items-center gap-2 text-sm text-muted disabled:opacity-40"
         >
           <ArrowLeft size={18} />
           Back
@@ -107,11 +150,11 @@ export default function RecordingPage({
         </div>
       </div>
 
-      {/* Microphone interface */}
+      {/* Microphone */}
 
-      <section className="flex flex-col items-center py-10">
+      <section className="flex flex-col items-center py-8">
 
-        <div className="relative flex h-48 w-48 items-center justify-center">
+        <div className="relative flex h-40 w-40 items-center justify-center">
 
           <div
             className={`absolute inset-0 rounded-full bg-primary/5 ${
@@ -130,51 +173,50 @@ export default function RecordingPage({
           <button
             type="button"
             aria-label={
-              isRecording ? "Stop recording" : "Start recording"
+              isRecording
+                ? "Stop recording"
+                : "Start recording"
             }
-            disabled={isStarting}
+            disabled={isBusy || status === "completed"}
             onClick={
-              isRecording ? stopRecording : startRecording
+              isRecording
+                ? stopRecording
+                : startRecording
             }
-            className="relative z-10 flex h-24 w-24 items-center justify-center rounded-full bg-primary text-white shadow-lg shadow-primary/20 transition hover:bg-primary-dark active:scale-95 disabled:opacity-50"
+            className="relative z-10 flex h-20 w-20 items-center justify-center rounded-full bg-primary text-white shadow-lg shadow-primary/20 transition hover:bg-primary-dark disabled:opacity-60"
           >
-            {audioBlob && !isRecording ? (
-              <CheckCircle2 size={40} />
+            {isBusy ? (
+              <LoaderCircle
+                size={32}
+                className="animate-spin"
+              />
+            ) : status === "completed" ? (
+              <CheckCircle2 size={34} />
             ) : (
-              <Mic size={40} strokeWidth={1.8} />
+              <Mic size={34} />
             )}
           </button>
         </div>
 
-        {/* Timer */}
-
-        <p className="mt-5 font-heading text-5xl font-extrabold tabular-nums tracking-tight">
+        <p className="mt-4 font-heading text-5xl font-extrabold tabular-nums">
           {formattedTime}
         </p>
 
-        <h3 className="mt-4 font-heading text-xl font-bold text-primary">
-          {isStarting
-            ? "Accessing microphone..."
-            : isRecording
-              ? "Listening to you..."
-              : audioBlob
-                ? "Recording complete"
-                : "Ready to listen"}
+        <h3 className="mt-3 font-heading text-xl font-bold text-primary">
+          {isProcessing
+            ? "Generating prescription..."
+            : statusLabel}
         </h3>
 
         <p className="mt-2 text-center text-sm text-muted">
-          {isRecording
-            ? "Speak naturally in Hindi, Marathi or English."
-            : audioBlob
-              ? "Review your recording before continuing."
-              : "Tap the microphone to begin recording."}
+          Speak naturally in Hindi, Marathi or English.
         </p>
 
         {/* Decorative waveform */}
 
         <div
           aria-hidden="true"
-          className="mt-8 flex h-12 items-center justify-center gap-1"
+          className="mt-6 flex h-10 items-center gap-1"
         >
           {Array.from({ length: 36 }, (_, index) => (
             <div
@@ -185,53 +227,114 @@ export default function RecordingPage({
                   : "bg-primary/20"
               }`}
               style={{
-                height: `${8 + Math.abs(Math.sin(index * 1.7)) * 36}px`,
+                height: `${
+                  6 + Math.abs(Math.sin(index * 1.7)) * 30
+                }px`,
                 animationDelay: `${index * 0.045}s`,
-                transform: isRecording ? undefined : "scaleY(0.3)",
+                transform: isRecording
+                  ? undefined
+                  : "scaleY(0.3)",
               }}
             />
           ))}
         </div>
 
-        <p className="mt-3 text-xs text-muted">
-          Maximum recording: 28 seconds
-        </p>
+      </section>
+
+      {/* Live transcript */}
+
+      <section className="mb-5 overflow-hidden rounded-2xl border border-line bg-white shadow-sm">
+
+        <div className="flex items-center justify-between border-b border-line px-5 py-4">
+
+          <div className="flex items-center gap-2">
+            <AudioLines size={19} className="text-primary" />
+
+            <h3 className="font-heading font-bold">
+              Live transcript
+            </h3>
+          </div>
+
+          {isRecording && (
+            <span className="flex items-center gap-2 rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-primary">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-primary" />
+              Live
+            </span>
+          )}
+
+          {status === "completed" && (
+            <span className="text-xs font-semibold text-primary">
+              Completed
+            </span>
+          )}
+
+        </div>
+
+        <div className="min-h-36 max-h-64 space-y-3 overflow-y-auto p-5">
+
+          {segments.length === 0 && (
+            <div className="py-8 text-center text-sm text-muted">
+              Your conversation will appear here
+              as you speak.
+            </div>
+          )}
+
+          {segments.map((segment) => (
+            <p
+              key={segment.index}
+              className={`text-sm leading-relaxed ${
+                segment.isFinal
+                  ? "text-ink"
+                  : "italic text-muted"
+              }`}
+            >
+              {segment.text}
+            </p>
+          ))}
+
+          <div ref={transcriptEndRef} />
+
+        </div>
+
+        <div className="border-t border-line bg-background px-5 py-3 text-xs text-muted">
+          {
+            segments.filter((segment) => segment.isFinal)
+              .length
+          }{" "}
+          finalised utterances
+        </div>
 
       </section>
 
-      {/* Error message */}
+      {/* Errors */}
 
-      {error && (
+      {(error || processingError) && (
         <div
           role="alert"
           className="mb-5 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
         >
           <AlertCircle size={19} className="shrink-0" />
-          {error}
+          {error || processingError}
         </div>
       )}
 
-      {/* Audio preview */}
+      {status === "completed" &&
+        (!finalTranscript || hasUnfinishedSegments) && (
+          <div
+            role="alert"
+            className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800"
+          >
+            The transcript is empty or incomplete.
+            Please record again before generating
+            a prescription.
+          </div>
+        )}
 
-      {audioUrl && !isRecording && (
-        <div className="mb-5 rounded-xl border border-line bg-white p-4">
-          <p className="mb-3 text-sm font-semibold">
-            Recorded audio
-          </p>
-
-          <audio
-            controls
-            src={audioUrl}
-            className="w-full"
-          />
-        </div>
-      )}
-
-      {/* Main controls */}
+      {/* Recording controls */}
 
       <div className="space-y-3">
 
-        {isRecording ? (
+        {status === "recording" ? (
           <button
             onClick={stopRecording}
             className="flex w-full items-center justify-center gap-3 rounded-xl bg-primary py-4 font-semibold text-white hover:bg-primary-dark"
@@ -239,21 +342,47 @@ export default function RecordingPage({
             <Square size={18} fill="currentColor" />
             Stop recording
           </button>
-        ) : audioBlob ? (
+        ) : status === "completed" ? (
           <>
             <button
-              disabled={audioBlob.size === 0}
-              onClick={() => onComplete(audioBlob)}
+              disabled={
+                isProcessing ||
+                !finalTranscript.trim() ||
+                hasUnfinishedSegments
+              }
+              onClick={() => onComplete(finalTranscript)}
               className="flex w-full items-center justify-center gap-3 rounded-xl bg-primary py-4 font-semibold text-white hover:bg-primary-dark disabled:opacity-40"
             >
-              Generate prescription
-              <ArrowRight size={19} />
+              {isProcessing ? (
+                <>
+                  <LoaderCircle
+                    size={20}
+                    className="animate-spin"
+                  />
+                  Generating prescription...
+                </>
+              ) : (
+                <>
+                  {processingError
+                    ? "Retry generation"
+                    : "Generate prescription"}
+                  <ArrowRight size={19} />
+                </>
+              )}
             </button>
 
             <button
-              onClick={startRecording}
-              disabled={isStarting}
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-line bg-white py-3.5 text-sm font-semibold"
+              disabled={isProcessing}
+              onClick={() => {
+                if (
+                  window.confirm(
+                    "Discard this transcript and record again?"
+                  )
+                ) {
+                  startRecording();
+                }
+              }}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-line bg-white py-3.5 text-sm font-semibold disabled:opacity-40"
             >
               <RotateCcw size={16} />
               Record again
@@ -261,20 +390,34 @@ export default function RecordingPage({
           </>
         ) : (
           <button
+            disabled={isBusy}
             onClick={startRecording}
-            disabled={isStarting}
             className="flex w-full items-center justify-center gap-3 rounded-xl bg-primary py-4 font-semibold text-white hover:bg-primary-dark disabled:opacity-50"
           >
-            <Mic size={20} />
-            {isStarting ? "Connecting..." : "Start recording"}
+            {isBusy ? (
+              <LoaderCircle
+                size={20}
+                className="animate-spin"
+              />
+            ) : (
+              <Mic size={20} />
+            )}
+
+            {status === "connecting"
+              ? "Connecting..."
+              : status === "finishing"
+                ? "Finalising transcript..."
+                : status === "error"
+                  ? "Restart recording"
+                  : "Start recording"}
           </button>
         )}
 
       </div>
 
       <p className="mt-6 text-center text-xs leading-relaxed text-muted">
-        AI-generated prescriptions require doctor verification
-        before confirmation.
+        AI-generated prescriptions require doctor
+        verification before confirmation.
       </p>
 
     </main>

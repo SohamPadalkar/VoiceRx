@@ -17,7 +17,8 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
     
     SARVAM_STT_MODEL: str = "saaras:v4"
-    GEMINI_MODEL: str = "gemini-3.8-flash"
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
+    GEMINI_FALLBACK_MODEL: str = "gemini-3.1-flash-lite"
 
     WHATSAPP_ACCESS_TOKEN: str = ""
     WHATSAPP_PHONE_NUMBER_ID: str = ""

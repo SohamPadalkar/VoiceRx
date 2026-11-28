@@ -1,4 +1,5 @@
 import logging
+import asyncio
 
 from fastapi import APIRouter, HTTPException
 
@@ -62,6 +63,17 @@ async def extract(request: ExtractionRequest):
             prescription=prescription,
             issues=issues,
             requires_review=True
+        )
+        
+    except asyncio.TimeoutError:
+        logger.warning("Gemini extraction timed out.")
+
+        raise HTTPException(
+            status_code=504,
+            detail=(
+                "The AI provider took too long to respond. "
+                "Your transcript is preserved. Please retry."
+            )
         )
 
     except Exception as exc:
