@@ -1,0 +1,78 @@
+from typing import Literal
+from uuid import uuid4
+
+from pydantic import BaseModel, Field, field_validator
+
+
+Language = Literal["hi-IN", "mr-IN", "en-IN"]
+
+
+class Patient(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    phone: str
+    language: Language
+    consent: bool = False
+
+
+class Medicine(BaseModel):
+    id: str = Field(
+        default_factory=lambda: str(uuid4())
+    )
+
+    name: str | None = None
+    strength: str | None = None
+
+    dose: str | None = None
+    dose_unit: str | None = None
+    route: str | None = None
+
+    frequency: str | None = None
+    timings: list[str] = Field(default_factory=list)
+
+    food_timing: str | None = None
+    days: int | None = None
+
+    instructions: str | None = None
+
+    @field_validator("days")
+    @classmethod
+    def validate_days(cls, value):
+        if value is not None and value < 1:
+            raise ValueError("Duration must be positive.")
+        return value
+
+
+class Prescription(BaseModel):
+    medicines: list[Medicine] = Field(
+        default_factory=list
+    )
+
+    advice: list[str] = Field(
+        default_factory=list
+    )
+
+    follow_up: str | None = None
+
+
+class ValidationIssue(BaseModel):
+    medicine_id: str | None = None
+    field: str
+    message: str
+    severity: Literal["warning", "blocking"]
+
+
+class ExtractionRequest(BaseModel):
+    transcript: str = Field(min_length=1)
+
+
+class ExtractionResponse(BaseModel):
+    prescription: Prescription
+    issues: list[ValidationIssue] = Field(
+        default_factory=list
+    )
+    requires_review: bool = True
+
+
+class CorrectionRequest(BaseModel):
+    prescription: Prescription
+    command: str = Field(min_length=1)

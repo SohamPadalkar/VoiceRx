@@ -1,15 +1,30 @@
 from fastapi import FastAPI
 
+from app.config import settings
+
+from app.routes.prescription import router as prescription_router
+
+
 app = FastAPI(
-    title="VoiceRx API",
+    title=settings.APP_NAME,
     description="Voice-first prescription scribe",
-    version="0.1.0"
+    version=settings.APP_VERSION
 )
+
+app.include_router(prescription_router)
+
 
 @app.get("/api/health")
 async def health_check():
+
     return {
         "status": "healthy",
-        "service": "VoiceRx",
-        "version": "0.1.0"
+        "service": settings.APP_NAME,
+        "version": settings.APP_VERSION,
+        "demo_mode": settings.DEMO_MODE,
+        "providers": {
+            "sarvam": settings.sarvam_available,
+            "gemini": settings.gemini_available,
+            "whatsapp": settings.whatsapp_available
+        }
     }

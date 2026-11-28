@@ -1,0 +1,51 @@
+from pathlib import Path
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+ROOT_DIR = Path(__file__).resolve().parents[2]
+
+
+class Settings(BaseSettings):
+    APP_NAME: str = "VoiceRx"
+    APP_VERSION: str = "0.1.0"
+
+    DEMO_MODE: bool = True
+
+    SARVAM_API_KEY: str = ""
+    GEMINI_API_KEY: str = ""
+    
+    GEMINI_MODEL: str = "gemini-3.8-flash"
+
+    WHATSAPP_ACCESS_TOKEN: str = ""
+    WHATSAPP_PHONE_NUMBER_ID: str = ""
+
+    model_config = SettingsConfigDict(
+        env_file=ROOT_DIR / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore"
+    )
+
+    @property
+    def sarvam_available(self) -> bool:
+        return bool(self.SARVAM_API_KEY.strip())
+
+    @property
+    def gemini_available(self) -> bool:
+        return bool(self.GEMINI_API_KEY.strip())
+
+    @property
+    def whatsapp_available(self) -> bool:
+        return bool(
+            self.WHATSAPP_ACCESS_TOKEN.strip()
+            and self.WHATSAPP_PHONE_NUMBER_ID.strip()
+        )
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+settings = get_settings()
