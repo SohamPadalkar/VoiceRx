@@ -8,8 +8,14 @@ from app.schemas.prescription import (
     ExtractionRequest,
     ExtractionResponse,
 )
+from app.schemas.prescription import (
+    CorrectionRequest,
+    CorrectionResponse,
+)
+
 from app.providers.gemini import extract_prescription
 from app.services.validation import validate_prescription
+from app.providers.correction import correct_prescription
 
 
 router = APIRouter(
@@ -83,3 +89,72 @@ async def extract(request: ExtractionRequest):
             status_code=502,
             detail="Prescription extraction failed."
         ) from exc
+        
+@router.post(
+    "/correct",
+    response_model=CorrectionResponse,
+)
+async def correct(request: CorrectionRequest):
+
+    if not request.command.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="Correction command cannot be empty.",
+        )
+
+    if settings.DEMO_MODE:
+        raise HTTPException(
+            status_code=503,
+            detail="Live correction is disabled in demo mode.",
+        )
+
+    if not settings.gemini_available:
+        raise HTTPException(
+            status_code=503,
+            detail="AI provider is unavailable.",
+        )
+
+    try:
+
+        result = await correct_prescription(
+            prescription=request.prescription,
+            command=request.command.strip(),
+        )
+
+        issues = validate_prescription(
+            result.prescription
+        )
+
+        return CorrectionResponse(
+            prescription=result.prescription,
+            issues=issues,
+            applied=result.applied,
+            summary=result.summary,
+            clarification=result.clarification,
+            requires_review=True,
+        )
+
+    except asyncio.TimeoutError:
+
+        raise HTTPException(
+            status_code=504,
+            detail=(
+                "Correction timed out. "
+                "Your original prescription is unchanged."
+            ),
+        )
+
+    except Exception as exc:
+
+        logger.error(
+            "Correction failed: %s",
+            type(exc).__name__,
+        )
+
+        raise HTTPException(
+            status_code=502,
+            detail=(
+                "Unable to process correction. "
+                "Please try again."
+            ),
+        )

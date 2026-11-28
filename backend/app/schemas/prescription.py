@@ -76,3 +76,20 @@ class ExtractionResponse(BaseModel):
 class CorrectionRequest(BaseModel):
     prescription: Prescription
     command: str = Field(min_length=1)
+    
+class CorrectionResult(BaseModel):
+    prescription: Prescription
+    applied: bool
+    summary: str
+    clarification: str | None = None
+
+
+class CorrectionResponse(BaseModel):
+    prescription: Prescription
+    issues: list[ValidationIssue] = Field(
+        default_factory=list
+    )
+    applied: bool
+    summary: str
+    clarification: str | None = None
+    requires_review: bool = True
