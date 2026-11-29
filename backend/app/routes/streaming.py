@@ -5,6 +5,8 @@ import logging
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from starlette.concurrency import run_in_threadpool
+
 from app.config import settings
 from app.providers.sarvam_streaming import (
     open_sarvam_stream,
@@ -12,6 +14,11 @@ from app.providers.sarvam_streaming import (
     end_stream,
 )
 
+
+from app.repositories.auth import (
+    get_session_user,
+    get_auth_profile,
+)
 
 router = APIRouter(
     prefix="/api/speech",
@@ -25,6 +32,78 @@ MAX_CHUNK_SIZE = 64 * 1024
 
 @router.websocket("/stream")
 async def stream_speech(websocket: WebSocket):
+    
+    
+    token = websocket.cookies.get(
+        settings.SESSION_COOKIE_NAME
+    )
+
+    if not token:
+        await websocket.close(code=1008)
+        return
+
+    user_id = await run_in_threadpool(
+        get_session_user,
+        token,
+    )
+
+    if not user_id:
+        await websocket.close(code=1008)
+        return
+
+    auth = await run_in_threadpool(
+        get_auth_profile,
+        user_id,
+    )
+
+    if (
+        auth is None
+        or auth.user.role != "doctor"
+        or auth.doctor is None
+    ):
+        await websocket.close(code=1008)
+        return
+    
+    origin = websocket.headers.get("origin")
+
+    if origin not in {
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    }:
+        await websocket.close(code=1008)
+        return
+
+    token = websocket.cookies.get(
+        settings.SESSION_COOKIE_NAME
+    )
+
+    if not token:
+        await websocket.close(code=1008)
+        return
+
+    user_id = await run_in_threadpool(
+        get_session_user,
+        token,
+    )
+
+    if not user_id:
+        await websocket.close(code=1008)
+        return
+
+    auth = await run_in_threadpool(
+        get_auth_profile,
+        user_id,
+    )
+
+    if (
+        auth is None
+        or auth.user.role != "doctor"
+        or auth.doctor is None
+    ):
+        await websocket.close(code=1008)
+        return
+
+    await websocket.accept()
 
     await websocket.accept()
 

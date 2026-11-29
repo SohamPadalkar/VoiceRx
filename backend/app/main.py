@@ -1,9 +1,9 @@
-from fastapi import FastAPI
-
 from contextlib import asynccontextmanager
 
-from app.database import initialize_database
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
+from app.database import initialize_database
 from app.config import settings
 
 from app.routes.prescription import router as prescription_router
@@ -24,12 +24,49 @@ async def lifespan(app: FastAPI):
 
     yield
 
+
 app = FastAPI(
     title=settings.APP_NAME,
     description="Voice-first prescription scribe",
     version=settings.APP_VERSION,
     lifespan=lifespan,
 )
+
+
+ALLOWED_ORIGINS = {
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+}
+
+
+@app.middleware("http")
+async def protect_cross_origin_requests(
+    request: Request,
+    call_next,
+):
+    if request.method in {
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE",
+    }:
+        origin = request.headers.get("origin")
+
+        if origin and origin not in ALLOWED_ORIGINS:
+            return JSONResponse(
+                status_code=403,
+                content={
+                    "detail": "Origin not allowed."
+                },
+            )
+
+    response = await call_next(request)
+
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+
+    return response
+
 
 app.include_router(prescription_router)
 app.include_router(speech_router)
@@ -40,7 +77,6 @@ app.include_router(patient_router)
 
 @app.get("/api/health")
 async def health_check():
-
     return {
         "status": "healthy",
         "service": settings.APP_NAME,
@@ -49,6 +85,6 @@ async def health_check():
         "providers": {
             "sarvam": settings.sarvam_available,
             "gemini": settings.gemini_available,
-            "whatsapp": settings.whatsapp_available
-        }
+            "whatsapp": settings.whatsapp_available,
+        },
     }

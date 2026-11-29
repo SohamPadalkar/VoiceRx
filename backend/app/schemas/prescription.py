@@ -110,6 +110,13 @@ class DoctorSummary(BaseModel):
     clinic_name: str
     registration_number: str
     phone: str
+    
+class DoctorSummary(BaseModel):
+    doctor_id: str
+    full_name: str
+    clinic_name: str
+    registration_number: str
+    phone: str
 
 class ConfirmedPrescription(BaseModel):
     prescription_id: str

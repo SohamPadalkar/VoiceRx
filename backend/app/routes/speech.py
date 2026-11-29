@@ -2,6 +2,9 @@ import logging
 
 import httpx
 
+from fastapi import Depends
+from app.dependencies.auth import require_doctor
+
 from fastapi import APIRouter, HTTPException, UploadFile, File
 from fastapi.responses import Response
 
@@ -22,7 +25,10 @@ logger = logging.getLogger(__name__)
 MAX_AUDIO_SIZE = 10 * 1024 * 1024
 
 
-@router.post("/transcribe")
+@router.post(
+    "/transcribe",
+    dependencies=[Depends(require_doctor)],
+)
 async def transcribe(
     audio: UploadFile = File(...)
 ):
@@ -99,20 +105,7 @@ async def transcribe(
         
 @router.post(
     "/synthesize",
-    response_class=Response,
-    responses={
-        200: {
-            "description": "Generated MP3 audio",
-            "content": {
-                "audio/mpeg": {
-                    "schema": {
-                        "type": "string",
-                        "format": "binary",
-                    }
-                }
-            },
-        }
-    },
+    dependencies=[Depends(require_doctor)],
 )
 async def synthesize(request: SynthesisRequest):
 

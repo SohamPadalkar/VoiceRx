@@ -12,6 +12,7 @@ import type {
 const api = axios.create({
   baseURL: "/api",
   timeout: 40000,
+  withCredentials: true,
 });
 
 // Extract prescription from consultation transcript

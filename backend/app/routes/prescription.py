@@ -18,6 +18,11 @@ from app.schemas.prescription import (
     ExtractionRequest,
     ExtractionResponse,
 )
+from app.dependencies.auth import (
+    require_doctor,
+    get_current_user,
+)
+
 from app.schemas.prescription import (
     CorrectionRequest,
     CorrectionResponse,
@@ -57,7 +62,8 @@ logger = logging.getLogger(__name__)
 
 @router.post(
     "/extract",
-    response_model=ExtractionResponse
+    response_model=ExtractionResponse,
+    dependencies=[Depends(require_doctor)],
 )
 async def extract(request: ExtractionRequest):
 
@@ -122,6 +128,7 @@ async def extract(request: ExtractionRequest):
 @router.post(
     "/correct",
     response_model=CorrectionResponse,
+    dependencies=[Depends(require_doctor)],
 )
 async def correct(request: CorrectionRequest):
 
@@ -191,6 +198,7 @@ async def correct(request: CorrectionRequest):
 @router.post(
     "/validate",
     response_model=ExtractionResponse,
+    dependencies=[Depends(require_doctor)],
 )
 async def validate_draft(prescription: Prescription):
 
