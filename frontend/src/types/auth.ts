@@ -42,3 +42,10 @@ export interface PatientRegisterRequest {
   phone: string;
   language: Language;
 }
+
+export interface PatientLookupResponse {
+  patient_id: string;
+  full_name: string;
+  phone: string;
+  language: Language;
+}

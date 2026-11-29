@@ -8,6 +8,7 @@ Language = Literal["hi-IN", "mr-IN", "en-IN"]
 
 
 class Patient(BaseModel):
+    patient_id: str | None = None
     name: str = Field(min_length=1, max_length=100)
     phone: str
     language: Language

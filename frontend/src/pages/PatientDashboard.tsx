@@ -1,6 +1,5 @@
 import {
     HeartPulse,
-    QrCode,
     FileText,
     Headphones,
     LogOut,

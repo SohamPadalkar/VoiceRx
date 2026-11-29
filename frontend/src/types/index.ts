@@ -7,6 +7,7 @@ export type Screen =
   | "done";
 
 export interface Patient {
+  patient_id?: string;
   name: string;
   phone: string;
   language: Language;
