@@ -1,5 +1,9 @@
 from fastapi import FastAPI
 
+from contextlib import asynccontextmanager
+
+from app.database import initialize_database
+
 from app.config import settings
 
 from app.routes.prescription import router as prescription_router
@@ -7,10 +11,22 @@ from app.routes.speech import router as speech_router
 from app.routes.streaming import router as streaming_router
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    initialize_database()
+
+    print(
+        "VoiceRx database initialized.",
+        flush=True,
+    )
+
+    yield
+
 app = FastAPI(
     title=settings.APP_NAME,
     description="Voice-first prescription scribe",
-    version=settings.APP_VERSION
+    version=settings.APP_VERSION,
+    lifespan=lifespan,
 )
 
 app.include_router(prescription_router)

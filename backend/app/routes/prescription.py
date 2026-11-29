@@ -1,7 +1,10 @@
 import logging
 import asyncio
+import sqlite3
 
 from fastapi import APIRouter, HTTPException
+
+from starlette.concurrency import run_in_threadpool
 
 from datetime import datetime, timezone
 from uuid import uuid4
@@ -18,6 +21,11 @@ from app.schemas.prescription import (
     ExtractionResponse,
     ConfirmationRequest,
     ConfirmedPrescription,
+)
+
+from app.repositories.prescription import (
+    save_prescription,
+    get_prescription,
 )
 
 from app.providers.gemini import extract_prescription
@@ -245,4 +253,19 @@ async def confirm_prescription(
         status="confirmed",
     )
 
-    return confirmed
+    try:
+        return await run_in_threadpool(
+            save_prescription,
+            confirmed,
+        )
+
+    except sqlite3.Error as exc:
+        logger.error(
+            "Prescription storage failed: %s",
+            type(exc).__name__,
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to save prescription. Please retry.",
+        ) from exc

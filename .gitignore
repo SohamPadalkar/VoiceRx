@@ -25,3 +25,10 @@ uploads/
 .idea/
 .DS_Store
 Thumbs.db
+
+# VoiceRx local database
+backend/data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
