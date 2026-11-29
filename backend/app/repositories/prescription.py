@@ -19,9 +19,11 @@ def save_prescription(
                 patient_json,
                 prescription_json,
                 confirmed_at,
-                status
+                status,
+                patient_id,
+                doctor_id
             )
-            VALUES (?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 confirmed.prescription_id,
@@ -29,10 +31,28 @@ def save_prescription(
                 confirmed.prescription.model_dump_json(),
                 confirmed.confirmed_at,
                 confirmed.status,
+                confirmed.patient_id,
+                confirmed.doctor_id,
             ),
         )
 
     return confirmed
+
+
+def row_to_prescription(row) -> ConfirmedPrescription:
+    return ConfirmedPrescription(
+        prescription_id=row["prescription_id"],
+        patient=Patient.model_validate_json(
+            row["patient_json"]
+        ),
+        prescription=Prescription.model_validate_json(
+            row["prescription_json"]
+        ),
+        confirmed_at=row["confirmed_at"],
+        patient_id=row["patient_id"],
+        doctor_id=row["doctor_id"],
+        status=row["status"],
+    )
 
 
 def get_prescription(
@@ -49,17 +69,29 @@ def get_prescription(
             (prescription_id,),
         ).fetchone()
 
-    if row is None:
-        return None
+        if row is None:
+            return None
 
-    return ConfirmedPrescription(
-        prescription_id=row["prescription_id"],
-        patient=Patient.model_validate_json(
-            row["patient_json"]
-        ),
-        prescription=Prescription.model_validate_json(
-            row["prescription_json"]
-        ),
-        confirmed_at=row["confirmed_at"],
-        status=row["status"],
-    )
+        return row_to_prescription(row)
+
+
+def get_patient_prescriptions(
+    patient_id: str,
+) -> list[ConfirmedPrescription]:
+
+    with get_connection() as connection:
+        rows = connection.execute(
+            """
+            SELECT *
+            FROM prescriptions
+            WHERE patient_id = ?
+            AND status = 'confirmed'
+            ORDER BY confirmed_at DESC
+            """,
+            (patient_id,),
+        ).fetchall()
+
+        return [
+            row_to_prescription(row)
+            for row in rows
+        ]

@@ -64,6 +64,7 @@ export interface ConfirmedPrescription {
   patient: Patient;
   prescription: Prescription;
   confirmed_at: string;
+  patient_id: string | null;
+  doctor_id: string | null;
   status: "confirmed";
 }
-

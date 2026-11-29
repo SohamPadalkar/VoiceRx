@@ -4,9 +4,11 @@ import sqlite3
 
 from fastapi.responses import Response
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 
 from starlette.concurrency import run_in_threadpool
+
+from app.dependencies.auth import get_current_user
 
 from datetime import datetime, timezone
 from uuid import uuid4
@@ -35,6 +37,10 @@ from app.services.validation import validate_prescription
 from app.providers.correction import correct_prescription
 
 from app.services.pdf import generate_prescription_pdf
+
+from app.dependencies.auth import require_doctor
+from app.schemas.auth import AuthResponse
+from app.repositories.patient import get_patient_by_id
 
 
 router = APIRouter(
@@ -198,12 +204,27 @@ async def validate_draft(prescription: Prescription):
 )
 async def confirm_prescription(
     request: ConfirmationRequest,
+    current_user: AuthResponse = Depends(require_doctor),
 ):
+    # 1. Verify doctor identity
+
+    doctor = current_user.doctor
+
+    if doctor is None:
+        raise HTTPException(
+            status_code=403,
+            detail="Doctor account required.",
+        )
+
+    # 2. Verify consent
+
     if not request.patient.consent:
         raise HTTPException(
             status_code=400,
             detail="Patient consent is required.",
         )
+
+    # 3. Verify doctor approval
 
     if not request.doctor_verified:
         raise HTTPException(
@@ -211,9 +232,9 @@ async def confirm_prescription(
             detail="Doctor verification is required.",
         )
 
-    issues = validate_prescription(
-        request.prescription
-    )
+    # 4. Validate prescription
+
+    issues = validate_prescription(request.prescription)
 
     blocking_issues = [
         issue
@@ -225,8 +246,8 @@ async def confirm_prescription(
         raise HTTPException(
             status_code=422,
             detail=(
-                "Resolve all required validation "
-                "issues before confirmation."
+                "Resolve all required validation issues "
+                "before confirmation."
             ),
         )
 
@@ -238,24 +259,71 @@ async def confirm_prescription(
             advice.strip()
             for advice in prescription.advice
         )
-        and not (
-            prescription.follow_up or ""
-        ).strip()
+        and not (prescription.follow_up or "").strip()
     ):
         raise HTTPException(
             status_code=400,
             detail="Cannot confirm an empty prescription.",
         )
 
+    # 5. Verify registered patient identity
+
+    patient = request.patient
+    patient_id = patient.patient_id
+
+    if patient_id is not None:
+        registered_patient = await run_in_threadpool(
+            get_patient_by_id,
+            patient_id,
+        )
+
+        if registered_patient is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Registered patient account not found.",
+            )
+
+        registered_phone = (
+            registered_patient.phone.removeprefix("+91")
+        )
+
+        if (
+            patient.name.strip()
+            != registered_patient.full_name
+            or patient.phone.removeprefix("+91")
+            != registered_phone
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Patient details do not match the "
+                    "selected account. Identify the patient again."
+                ),
+            )
+
+        # Use authoritative account details
+
+        patient = patient.model_copy(
+            update={
+                "patient_id": registered_patient.patient_id,
+                "name": registered_patient.full_name,
+                "phone": registered_phone,
+            }
+        )
+
+    # 6. Create confirmed prescription
+
     confirmed = ConfirmedPrescription(
         prescription_id=f"VRX-{uuid4().hex.upper()}",
-        patient=request.patient,
+        patient=patient,
         prescription=prescription,
-        confirmed_at=datetime.now(
-            timezone.utc
-        ).isoformat(),
+        confirmed_at=datetime.now(timezone.utc).isoformat(),
+        patient_id=patient_id,
+        doctor_id=doctor.doctor_id,
         status="confirmed",
     )
+
+    # 7. Persist prescription
 
     try:
         return await run_in_threadpool(
@@ -274,26 +342,11 @@ async def confirm_prescription(
             detail="Unable to save prescription. Please retry.",
         ) from exc
         
-@router.get(
-    "/{prescription_id}/pdf",
-    response_class=Response,
-    responses={
-        200: {
-            "content": {
-                "application/pdf": {
-                    "schema": {
-                        "type": "string",
-                        "format": "binary",
-                    }
-                }
-            }
-        }
-    },
-)
+@router.get("/{prescription_id}/pdf")
 async def download_prescription_pdf(
     prescription_id: str,
+    current_user: AuthResponse = Depends(get_current_user),
 ):
-
     confirmed = await run_in_threadpool(
         get_prescription,
         prescription_id,
@@ -305,8 +358,33 @@ async def download_prescription_pdf(
             detail="Prescription not found.",
         )
 
-    # Temporary prototype restriction:
-    # Helvetica cannot reliably render Devanagari.
+    # Verify prescription ownership
+
+    if current_user.user.role == "patient":
+        allowed = (
+            current_user.patient is not None
+            and confirmed.patient_id
+            == current_user.patient.patient_id
+        )
+
+    elif current_user.user.role == "doctor":
+        allowed = (
+            current_user.doctor is not None
+            and confirmed.doctor_id
+            == current_user.doctor.doctor_id
+        )
+
+    else:
+        allowed = False
+
+    if not allowed:
+        raise HTTPException(
+            status_code=404,
+            detail="Prescription not found.",
+        )
+
+    # Validate supported PDF characters
+
     content = confirmed.model_dump_json()
 
     unsupported = {
@@ -336,6 +414,8 @@ async def download_prescription_pdf(
                 "outside the supported PDF languages."
             ),
         )
+
+    # Generate and return PDF
 
     try:
         pdf_bytes = await run_in_threadpool(

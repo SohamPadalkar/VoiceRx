@@ -106,4 +106,6 @@ class ConfirmedPrescription(BaseModel):
     patient: Patient
     prescription: Prescription
     confirmed_at: str
+    patient_id: str | None = None
+    doctor_id: str | None = None
     status: Literal["confirmed"] = "confirmed"
