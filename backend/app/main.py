@@ -9,6 +9,7 @@ from app.config import settings
 from app.routes.prescription import router as prescription_router
 from app.routes.speech import router as speech_router
 from app.routes.streaming import router as streaming_router
+from app.routes.auth import router as auth_router
 
 
 @asynccontextmanager
@@ -32,6 +33,7 @@ app = FastAPI(
 app.include_router(prescription_router)
 app.include_router(speech_router)
 app.include_router(streaming_router)
+app.include_router(auth_router)
 
 
 @app.get("/api/health")

@@ -22,6 +22,10 @@ class Settings(BaseSettings):
 
     WHATSAPP_ACCESS_TOKEN: str = ""
     WHATSAPP_PHONE_NUMBER_ID: str = ""
+    
+    SESSION_DURATION_DAYS: int = 30
+    SESSION_COOKIE_NAME: str = "voicerx_session"
+    COOKIE_SECURE: bool = False
 
     model_config = SettingsConfigDict(
         env_file=ROOT_DIR / ".env",
