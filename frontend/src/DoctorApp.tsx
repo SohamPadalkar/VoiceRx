@@ -1,11 +1,13 @@
 import { useRef, useState } from "react";
 
-import Header from "./components/Header";
+
 
 import StartPage from "./pages/StartPage";
 import RecordingPage from "./pages/RecordingPage";
 import ReviewPage from "./pages/ReviewPage";
 import DonePage from "./pages/DonePage";
+
+
 
 import {
   extractPrescription,
@@ -179,7 +181,7 @@ export default function DoctorApp() {
   return (
     <div className="min-h-screen bg-background">
 
-      <Header />
+      
 
       {/* STEP 01 — Patient registration */}
 

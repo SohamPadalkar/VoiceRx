@@ -2,10 +2,10 @@ import { useState } from "react";
 
 import {
   LoaderCircle,
-  LogOut,
-  Stethoscope,
   AlertCircle,
 } from "lucide-react";
+
+import Header from "./components/Header";
 
 import { useAuth } from "./hooks/useAuth";
 import { getApiError } from "./services/api";
@@ -121,47 +121,17 @@ export default function App() {
     return (
       <div className="min-h-screen bg-background">
 
-        <div className="border-b border-line bg-white px-5 py-3">
-          <div className="mx-auto flex max-w-6xl items-center justify-between">
-
-            <div className="flex items-center gap-3">
-              <div className="rounded-lg bg-primary-light p-2 text-primary">
-                <Stethoscope size={20} />
-              </div>
-
-              <div>
-                <p className="text-sm font-semibold text-ink">
-                  {auth.doctor.full_name}
-                </p>
-
-                <p className="text-xs text-muted">
-                  {auth.doctor.clinic_name}
-                </p>
-              </div>
-            </div>
-
-            <button
-              disabled={loggingOut}
-              onClick={() => {
-                if (
-                  window.confirm(
-                    "Log out? Any unfinished consultation will be discarded.",
-                  )
-                ) {
-                  void handleLogout();
-                }
-              }}
-              className="flex items-center gap-2 rounded-xl border border-line px-4 py-2 text-sm text-muted disabled:opacity-50"
-            >
-              <LogOut size={16} />
-              {loggingOut ? "Logging out..." : "Logout"}
-            </button>
-
-          </div>
-        </div>
+        <Header
+          doctor={auth.doctor}
+          onLogout={handleLogout}
+          loggingOut={loggingOut}
+        />
 
         {logoutError && (
-          <div role="alert" className="bg-red-50 p-3 text-center text-sm text-red-700">
+          <div
+            role="alert"
+            className="bg-red-50 p-3 text-center text-sm text-red-700"
+          >
             {logoutError}
           </div>
         )}
