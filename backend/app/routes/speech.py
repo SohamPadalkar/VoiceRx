@@ -3,9 +3,13 @@ import logging
 import httpx
 
 from fastapi import APIRouter, HTTPException, UploadFile, File
+from fastapi.responses import Response
 
 from app.config import settings
 from app.providers.sarvam import transcribe_audio
+
+from app.schemas.speech import SynthesisRequest
+from app.providers.sarvam_tts import synthesize_speech
 
 
 router = APIRouter(
@@ -91,3 +95,99 @@ async def transcribe(
 
     finally:
         await audio.close()
+        
+        
+@router.post(
+    "/synthesize",
+    response_class=Response,
+    responses={
+        200: {
+            "description": "Generated MP3 audio",
+            "content": {
+                "audio/mpeg": {
+                    "schema": {
+                        "type": "string",
+                        "format": "binary",
+                    }
+                }
+            },
+        }
+    },
+)
+async def synthesize(request: SynthesisRequest):
+
+    if settings.DEMO_MODE:
+        raise HTTPException(
+            status_code=503,
+            detail="Live speech synthesis is disabled in demo mode.",
+        )
+
+    if not settings.sarvam_available:
+        raise HTTPException(
+            status_code=503,
+            detail="Sarvam provider is not configured.",
+        )
+
+    if not request.text.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="Speech text cannot be empty.",
+        )
+
+    try:
+
+        print(
+            "Generating speech using Sarvam...",
+            flush=True,
+        )
+
+        audio = await synthesize_speech(
+            text=request.text.strip(),
+            language=request.language,
+        )
+
+        print(
+            "Speech synthesis completed.",
+            flush=True,
+        )
+
+        return Response(
+            content=audio,
+            media_type="audio/mpeg",
+            headers={
+                "Content-Disposition":
+                    'inline; filename="readback.mp3"',
+                "Cache-Control": "no-store",
+            },
+        )
+
+    except httpx.TimeoutException as exc:
+
+        raise HTTPException(
+            status_code=504,
+            detail="Speech synthesis timed out.",
+        ) from exc
+
+    except httpx.HTTPStatusError as exc:
+
+        logger.error(
+            "Sarvam TTS returned HTTP %s",
+            exc.response.status_code,
+        )
+
+        raise HTTPException(
+            status_code=502,
+            detail="Speech synthesis provider error.",
+        ) from exc
+
+    except Exception as exc:
+
+        logger.error(
+            "Speech synthesis failed: %s",
+            type(exc).__name__,
+        )
+
+        raise HTTPException(
+            status_code=502,
+            detail="Unable to generate speech.",
+        ) from exc
