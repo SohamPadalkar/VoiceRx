@@ -10,6 +10,8 @@ import type {
   ConfirmedPrescription,
 } from "../types";
 
+import PrescriptionActions from "../components/PrescriptionActions";
+
 interface Props {
   confirmed: ConfirmedPrescription;
   onNewConsultation: () => void;
@@ -148,12 +150,9 @@ export default function DonePage({
 
         </div>
 
-        <button
-          disabled
-          className="mt-4 w-full cursor-not-allowed rounded-xl border border-line py-3 text-sm font-semibold text-muted opacity-50"
-        >
-          Download prescription
-        </button>
+        <PrescriptionActions
+          prescriptionId={confirmed.prescription_id}
+        />
 
       </section>
 

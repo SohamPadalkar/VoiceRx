@@ -178,3 +178,17 @@ export async function confirmPrescription(
 
   return response.data;
 }
+
+export async function downloadPrescriptionPdf(
+  prescriptionId: string,
+): Promise<Blob> {
+  const response = await api.get<Blob>(
+    `/prescriptions/${encodeURIComponent(prescriptionId)}/pdf`,
+    {
+      responseType: "blob",
+      timeout: 30000,
+    },
+  );
+
+  return response.data;
+}

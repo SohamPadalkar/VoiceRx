@@ -2,6 +2,8 @@ import logging
 import asyncio
 import sqlite3
 
+from fastapi.responses import Response
+
 from fastapi import APIRouter, HTTPException
 
 from starlette.concurrency import run_in_threadpool
@@ -31,6 +33,8 @@ from app.repositories.prescription import (
 from app.providers.gemini import extract_prescription
 from app.services.validation import validate_prescription
 from app.providers.correction import correct_prescription
+
+from app.services.pdf import generate_prescription_pdf
 
 
 router = APIRouter(
@@ -268,4 +272,96 @@ async def confirm_prescription(
         raise HTTPException(
             status_code=500,
             detail="Unable to save prescription. Please retry.",
+        ) from exc
+        
+@router.get(
+    "/{prescription_id}/pdf",
+    response_class=Response,
+    responses={
+        200: {
+            "content": {
+                "application/pdf": {
+                    "schema": {
+                        "type": "string",
+                        "format": "binary",
+                    }
+                }
+            }
+        }
+    },
+)
+async def download_prescription_pdf(
+    prescription_id: str,
+):
+
+    confirmed = await run_in_threadpool(
+        get_prescription,
+        prescription_id,
+    )
+
+    if confirmed is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Prescription not found.",
+        )
+
+    # Temporary prototype restriction:
+    # Helvetica cannot reliably render Devanagari.
+    content = confirmed.model_dump_json()
+
+    unsupported = {
+        char
+        for char in content
+        if not (
+            ord(char) < 128
+            or 0x0900 <= ord(char) <= 0x097F
+            or ord(char) in (
+                0x200C,
+                0x200D,
+                0x2013,
+                0x2014,
+                0x2018,
+                0x2019,
+                0x201C,
+                0x201D,
+            )
+        )
+    }
+
+    if unsupported:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "The prescription contains characters "
+                "outside the supported PDF languages."
+            ),
+        )
+
+    try:
+        pdf_bytes = await run_in_threadpool(
+            generate_prescription_pdf,
+            confirmed,
+        )
+
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": (
+                    f'attachment; filename="'
+                    f'{confirmed.prescription_id}.pdf"'
+                ),
+                "Cache-Control": "no-store",
+            },
+        )
+
+    except Exception as exc:
+        logger.error(
+            "PDF generation failed: %s",
+            type(exc).__name__,
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to generate prescription PDF.",
         ) from exc
