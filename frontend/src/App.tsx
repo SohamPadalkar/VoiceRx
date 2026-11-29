@@ -1,228 +1,194 @@
-import { useRef, useState } from "react";
-
-import Header from "./components/Header";
-
-import StartPage from "./pages/StartPage";
-import RecordingPage from "./pages/RecordingPage";
-import ReviewPage from "./pages/ReviewPage";
-import DonePage from "./pages/DonePage";
+import { useState } from "react";
 
 import {
-  extractPrescription,
-  getApiError,
-} from "./services/api";
+  LoaderCircle,
+  LogOut,
+  Stethoscope,
+  AlertCircle,
+} from "lucide-react";
 
-import type {
-  Patient,
-  Screen,
-  ExtractionResponse,
-  ConfirmedPrescription,
-} from "./types";
+import { useAuth } from "./hooks/useAuth";
+import { getApiError } from "./services/api";
+
+import LoginPage from "./pages/LoginPage";
+import RegisterPage from "./pages/RegisterPage";
+import PatientDashboard from "./pages/PatientDashboard";
+
+import DoctorApp from "./DoctorApp";
 
 export default function App() {
-  const [screen, setScreen] =
-    useState<Screen>("start");
+  const {
+    auth,
+    isLoading,
+    sessionError,
+    signIn,
+    signUp,
+    signOut,
+  } = useAuth();
 
-  const [patient, setPatient] =
-    useState<Patient | null>(null);
+  const [authScreen, setAuthScreen] =
+    useState<"login" | "register">("login");
 
-  const [transcript, setTranscript] =
-    useState("");
+  const [logoutError, setLogoutError] = useState("");
+  const [loggingOut, setLoggingOut] = useState(false);
 
-  const [result, setResult] =
-    useState<ExtractionResponse | null>(null);
+  async function handleLogout() {
+    if (loggingOut) return;
 
-  const [confirmed, setConfirmed] =
-    useState<ConfirmedPrescription | null>(null);
-
-  const [isProcessing, setIsProcessing] =
-    useState(false);
-
-  const [processingError, setProcessingError] =
-    useState("");
-
-  const processingRef = useRef(false);
-
-  // Reset consultation state
-
-  function resetConsultation() {
-    setPatient(null);
-    setTranscript("");
-    setResult(null);
-    setConfirmed(null);
-    setIsProcessing(false);
-    setProcessingError("");
-
-    processingRef.current = false;
-
-    setScreen("start");
-  }
-
-  // Start consultation
-
-  function handleStart(newPatient: Patient) {
-    setPatient(newPatient);
-    setTranscript("");
-    setResult(null);
-    setConfirmed(null);
-    setProcessingError("");
-    setIsProcessing(false);
-
-    processingRef.current = false;
-
-    setScreen("recording");
-  }
-
-  // Return from recording to registration
-
-  function handleRecordingBack() {
-    if (processingRef.current) return;
-
-    resetConsultation();
-  }
-
-  // Generate prescription from transcript
-
-  async function handleRecordingComplete(
-    finalTranscript: string
-  ) {
-    if (processingRef.current) return;
-
-    if (!finalTranscript.trim()) {
-      setProcessingError(
-        "The consultation transcript is empty."
-      );
-
-      return;
-    }
-
-    processingRef.current = true;
-
-    setTranscript(finalTranscript);
-    setIsProcessing(true);
-    setProcessingError("");
+    setLoggingOut(true);
+    setLogoutError("");
 
     try {
-      const extracted =
-        await extractPrescription(finalTranscript);
-
-      setResult(extracted);
-      setScreen("review");
-
+      await signOut();
+      setAuthScreen("login");
     } catch (error) {
-      setProcessingError(
-        getApiError(error)
-      );
-
-      // Stay on the recording page so the
-      // doctor can retry without losing the
-      // completed consultation transcript.
-
+      setLogoutError(getApiError(error));
     } finally {
-      processingRef.current = false;
-
-      setIsProcessing(false);
+      setLoggingOut(false);
     }
   }
 
-  // Return from review to recording
+  if (isLoading) {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background">
+        <LoaderCircle
+          size={36}
+          className="animate-spin text-primary"
+        />
 
-  function handleReviewBack() {
-    const shouldDiscard = window.confirm(
-      "Return to recording? The current prescription draft and its corrections will be discarded."
+        <p className="text-sm text-muted">
+          Loading VoiceRx...
+        </p>
+      </main>
     );
-
-    if (!shouldDiscard) return;
-
-    setResult(null);
-    setConfirmed(null);
-    setTranscript("");
-    setProcessingError("");
-    setIsProcessing(false);
-
-    setScreen("recording");
   }
 
-  // Update prescription after corrections
+  if (sessionError && !auth) {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background p-5">
+        <AlertCircle size={32} className="text-red-500" />
 
-  function handlePrescriptionUpdate(
-    updated: ExtractionResponse
-  ) {
-    setResult(updated);
-    setConfirmed(null);
+        <p className="text-center text-sm text-muted">
+          {sessionError}
+        </p>
+
+        <button
+          onClick={() => window.location.reload()}
+          className="rounded-xl bg-primary px-6 py-3 text-white"
+        >
+          Retry
+        </button>
+      </main>
+    );
   }
 
-  // Doctor successfully confirms prescription
+  if (!auth) {
+    if (authScreen === "register") {
+      return (
+        <RegisterPage
+          onRegister={signUp}
+          onBack={() => setAuthScreen("login")}
+        />
+      );
+    }
 
-  function handleConfirmed(
-    confirmedPrescription: ConfirmedPrescription
-  ) {
-    setConfirmed(confirmedPrescription);
-
-    // Clear the editable draft and transcript.
-    // The completion page uses the confirmed
-    // prescription snapshot instead.
-
-    setResult(null);
-    setTranscript("");
-    setProcessingError("");
-
-    setScreen("done");
+    return (
+      <LoginPage
+        onLogin={signIn}
+        onRegister={() => setAuthScreen("register")}
+      />
+    );
   }
 
-  // Start consultation for the next patient
+  if (auth.user.role === "patient" && auth.patient) {
+    return (
+      <div className="min-h-screen bg-background">
+        {logoutError && (
+          <div role="alert" className="bg-red-50 p-3 text-center text-sm text-red-700">
+            {logoutError}
+          </div>
+        )}
 
-  function handleNewConsultation() {
-    resetConsultation();
+        <PatientDashboard
+          patient={auth.patient}
+          onLogout={handleLogout}
+        />
+      </div>
+    );
+  }
+
+  if (auth.user.role === "doctor" && auth.doctor) {
+    return (
+      <div className="min-h-screen bg-background">
+
+        <div className="border-b border-line bg-white px-5 py-3">
+          <div className="mx-auto flex max-w-6xl items-center justify-between">
+
+            <div className="flex items-center gap-3">
+              <div className="rounded-lg bg-primary-light p-2 text-primary">
+                <Stethoscope size={20} />
+              </div>
+
+              <div>
+                <p className="text-sm font-semibold text-ink">
+                  {auth.doctor.full_name}
+                </p>
+
+                <p className="text-xs text-muted">
+                  {auth.doctor.clinic_name}
+                </p>
+              </div>
+            </div>
+
+            <button
+              disabled={loggingOut}
+              onClick={() => {
+                if (
+                  window.confirm(
+                    "Log out? Any unfinished consultation will be discarded.",
+                  )
+                ) {
+                  void handleLogout();
+                }
+              }}
+              className="flex items-center gap-2 rounded-xl border border-line px-4 py-2 text-sm text-muted disabled:opacity-50"
+            >
+              <LogOut size={16} />
+              {loggingOut ? "Logging out..." : "Logout"}
+            </button>
+
+          </div>
+        </div>
+
+        {logoutError && (
+          <div role="alert" className="bg-red-50 p-3 text-center text-sm text-red-700">
+            {logoutError}
+          </div>
+        )}
+
+        <DoctorApp key={auth.user.user_id} />
+
+      </div>
+    );
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <main className="flex min-h-screen flex-col items-center justify-center gap-4">
+      <p>Unable to load your account profile.</p>
 
-      <Header />
+      <button
+        disabled={loggingOut}
+        onClick={handleLogout}
+        className="rounded-xl bg-primary px-5 py-3 text-white"
+      >
+        Sign out
+      </button>
 
-      {/* STEP 01 — Patient registration */}
-
-      {screen === "start" && (
-        <StartPage
-          onStart={handleStart}
-        />
+      {logoutError && (
+        <p role="alert" className="text-sm text-red-700">
+          {logoutError}
+        </p>
       )}
-
-      {/* STEP 02 — Consultation recording */}
-
-      {screen === "recording" && patient && (
-        <RecordingPage
-          patient={patient}
-          onBack={handleRecordingBack}
-          onComplete={handleRecordingComplete}
-          isProcessing={isProcessing}
-          processingError={processingError}
-        />
-      )}
-
-      {/* STEP 03 — Prescription review */}
-
-      {screen === "review" && patient && result && (
-        <ReviewPage
-          patient={patient}
-          result={result}
-          transcript={transcript}
-          onBack={handleReviewBack}
-          onUpdate={handlePrescriptionUpdate}
-          onConfirmed={handleConfirmed}
-        />
-      )}
-
-      {/* STEP 04 — Confirmed prescription */}
-
-      {screen === "done" && confirmed && (
-        <DonePage
-          confirmed={confirmed}
-          onNewConsultation={handleNewConsultation}
-        />
-      )}
-
-    </div>
+    </main>
   );
 }
