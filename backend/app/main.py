@@ -3,6 +3,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from app.routes.demo import router as demo_router
+
 
 from app.services.demo import seed_demo_accounts
 
@@ -90,6 +92,7 @@ app.include_router(speech_router)
 app.include_router(streaming_router)
 app.include_router(auth_router)
 app.include_router(patient_router)
+app.include_router(demo_router)
 
 
 @app.get("/api/health")

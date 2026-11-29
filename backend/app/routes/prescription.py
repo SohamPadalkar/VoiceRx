@@ -1,33 +1,29 @@
-import logging
 import asyncio
+import logging
 import sqlite3
-
-from fastapi.responses import Response
-
-from fastapi import APIRouter, HTTPException, Depends
-
-from starlette.concurrency import run_in_threadpool
-
-from app.dependencies.auth import get_current_user
 
 from datetime import datetime, timezone
 from uuid import uuid4
 
+from fastapi import APIRouter, HTTPException, Depends
+from fastapi.responses import Response
+from starlette.concurrency import run_in_threadpool
+
 from app.config import settings
-from app.schemas.prescription import (
-    ExtractionRequest,
-    ExtractionResponse,
-)
+
 from app.dependencies.auth import (
     require_doctor,
     get_current_user,
 )
 
+from app.schemas.auth import AuthResponse
+
 from app.schemas.prescription import (
+    ExtractionRequest,
+    ExtractionResponse,
     CorrectionRequest,
     CorrectionResponse,
     Prescription,
-    ExtractionResponse,
     ConfirmationRequest,
     ConfirmedPrescription,
     DoctorSummary,
@@ -38,27 +34,28 @@ from app.repositories.prescription import (
     get_prescription,
 )
 
-from app.providers.gemini import extract_prescription
-from app.services.validation import validate_prescription
-from app.providers.correction import correct_prescription
-
-from app.services.pdf import generate_prescription_pdf
-
-from app.dependencies.auth import require_doctor
-from app.schemas.auth import AuthResponse
 from app.repositories.patient import get_patient_by_id
 
+from app.providers.gemini import extract_prescription
+from app.providers.correction import correct_prescription
 from app.providers.sarvam_tts import synthesize_speech
-from app.config import settings
+
+from app.services.validation import validate_prescription
+from app.services.pdf import generate_prescription_pdf
+from app.services.demo_cases import extract_demo_prescription
 
 
 router = APIRouter(
     prefix="/api/prescriptions",
-    tags=["Prescriptions"]
+    tags=["Prescriptions"],
 )
 
 logger = logging.getLogger(__name__)
 
+
+# ==========================================================
+# PRESCRIPTION EXTRACTION
+# ==========================================================
 
 @router.post(
     "/extract",
@@ -67,45 +64,62 @@ logger = logging.getLogger(__name__)
 )
 async def extract(request: ExtractionRequest):
 
-    print("EXTRACTION ENDPOINT HIT", flush=True)
+    transcript = request.transcript.strip()
 
-    if not request.transcript.strip():
+    if not transcript:
         raise HTTPException(
             status_code=400,
-            detail="Transcript cannot be empty."
+            detail="Transcript cannot be empty.",
         )
 
+    # Demo mode: deterministic extraction without API keys.
+
     if settings.DEMO_MODE:
-        raise HTTPException(
-            status_code=503,
-            detail="Live extraction is disabled in demo mode."
+
+        prescription = extract_demo_prescription(
+            transcript
         )
+
+        if prescription is None:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "Demo mode supports only the provided "
+                    "sample consultations."
+                ),
+            )
+
+        return ExtractionResponse(
+            prescription=prescription,
+            issues=validate_prescription(prescription),
+            requires_review=True,
+        )
+
+    # Live mode: Gemini extraction.
 
     if not settings.gemini_available:
         raise HTTPException(
             status_code=503,
-            detail="Gemini provider is not configured."
+            detail="Gemini provider is not configured.",
         )
 
     try:
-        print("Calling Gemini API...", flush=True)
+        logger.info("Calling Gemini extraction provider.")
 
         prescription = await extract_prescription(
-            request.transcript
+            transcript
         )
-
-        print("Gemini extraction successful.", flush=True)
 
         issues = validate_prescription(prescription)
 
-        print("Prescription validation complete.", flush=True)
+        logger.info("Prescription extraction successful.")
 
         return ExtractionResponse(
             prescription=prescription,
             issues=issues,
-            requires_review=True
+            requires_review=True,
         )
-        
+
     except asyncio.TimeoutError:
         logger.warning("Gemini extraction timed out.")
 
@@ -114,17 +128,25 @@ async def extract(request: ExtractionRequest):
             detail=(
                 "The AI provider took too long to respond. "
                 "Your transcript is preserved. Please retry."
-            )
+            ),
         )
 
     except Exception as exc:
-        logger.exception("Prescription extraction failed")
+        logger.error(
+            "Prescription extraction failed: %s",
+            type(exc).__name__,
+        )
 
         raise HTTPException(
             status_code=502,
-            detail="Prescription extraction failed."
+            detail="Prescription extraction failed.",
         ) from exc
-        
+
+
+# ==========================================================
+# AI-ASSISTED CORRECTION
+# ==========================================================
+
 @router.post(
     "/correct",
     response_model=CorrectionResponse,
@@ -141,7 +163,10 @@ async def correct(request: CorrectionRequest):
     if settings.DEMO_MODE:
         raise HTTPException(
             status_code=503,
-            detail="Live correction is disabled in demo mode.",
+            detail=(
+                "AI-assisted correction is disabled in demo "
+                "mode. Please use manual editing instead."
+            ),
         )
 
     if not settings.gemini_available:
@@ -151,7 +176,6 @@ async def correct(request: CorrectionRequest):
         )
 
     try:
-
         result = await correct_prescription(
             prescription=request.prescription,
             command=request.command.strip(),
@@ -171,7 +195,6 @@ async def correct(request: CorrectionRequest):
         )
 
     except asyncio.TimeoutError:
-
         raise HTTPException(
             status_code=504,
             detail=(
@@ -181,7 +204,6 @@ async def correct(request: CorrectionRequest):
         )
 
     except Exception as exc:
-
         logger.error(
             "Correction failed: %s",
             type(exc).__name__,
@@ -193,8 +215,13 @@ async def correct(request: CorrectionRequest):
                 "Unable to process correction. "
                 "Please try again."
             ),
-        )
-        
+        ) from exc
+
+
+# ==========================================================
+# PRESCRIPTION VALIDATION
+# ==========================================================
+
 @router.post(
     "/validate",
     response_model=ExtractionResponse,
@@ -209,7 +236,12 @@ async def validate_draft(prescription: Prescription):
         issues=issues,
         requires_review=True,
     )
-    
+
+
+# ==========================================================
+# PRESCRIPTION CONFIRMATION
+# ==========================================================
+
 @router.post(
     "/confirm",
     response_model=ConfirmedPrescription,
@@ -218,7 +250,8 @@ async def confirm_prescription(
     request: ConfirmationRequest,
     current_user: AuthResponse = Depends(require_doctor),
 ):
-    # 1. Verify doctor identity
+
+    # 1. Verify doctor identity.
 
     doctor = current_user.doctor
 
@@ -228,7 +261,7 @@ async def confirm_prescription(
             detail="Doctor account required.",
         )
 
-    # 2. Verify consent
+    # 2. Verify patient consent.
 
     if not request.patient.consent:
         raise HTTPException(
@@ -236,7 +269,7 @@ async def confirm_prescription(
             detail="Patient consent is required.",
         )
 
-    # 3. Verify doctor approval
+    # 3. Verify doctor approval.
 
     if not request.doctor_verified:
         raise HTTPException(
@@ -244,9 +277,11 @@ async def confirm_prescription(
             detail="Doctor verification is required.",
         )
 
-    # 4. Validate prescription
+    # 4. Validate prescription.
 
-    issues = validate_prescription(request.prescription)
+    issues = validate_prescription(
+        request.prescription
+    )
 
     blocking_issues = [
         issue
@@ -278,12 +313,13 @@ async def confirm_prescription(
             detail="Cannot confirm an empty prescription.",
         )
 
-    # 5. Verify registered patient identity
+    # 5. Verify registered patient identity.
 
     patient = request.patient
     patient_id = patient.patient_id
 
     if patient_id is not None:
+
         registered_patient = await run_in_threadpool(
             get_patient_by_id,
             patient_id,
@@ -313,7 +349,7 @@ async def confirm_prescription(
                 ),
             )
 
-        # Use authoritative account details
+        # Use authoritative account details.
 
         patient = patient.model_copy(
             update={
@@ -322,7 +358,9 @@ async def confirm_prescription(
                 "phone": registered_phone,
             }
         )
-        
+
+    # 6. Verify approved narration.
+
     narration = request.narration_text.strip()
 
     if not narration:
@@ -331,7 +369,7 @@ async def confirm_prescription(
             detail="Patient narration cannot be empty.",
         )
 
-    # 6. Create confirmed prescription
+    # 7. Create confirmed prescription.
 
     confirmed = ConfirmedPrescription(
         prescription_id=f"VRX-{uuid4().hex.upper()}",
@@ -351,7 +389,7 @@ async def confirm_prescription(
         ),
     )
 
-    # 7. Persist prescription
+    # 8. Persist prescription.
 
     try:
         return await run_in_threadpool(
@@ -369,12 +407,18 @@ async def confirm_prescription(
             status_code=500,
             detail="Unable to save prescription. Please retry.",
         ) from exc
-        
+
+
+# ==========================================================
+# PRESCRIPTION PDF DOWNLOAD
+# ==========================================================
+
 @router.get("/{prescription_id}/pdf")
 async def download_prescription_pdf(
     prescription_id: str,
     current_user: AuthResponse = Depends(get_current_user),
 ):
+
     confirmed = await run_in_threadpool(
         get_prescription,
         prescription_id,
@@ -386,7 +430,9 @@ async def download_prescription_pdf(
             detail="Prescription not found.",
         )
 
-    # Verify prescription ownership
+    # Verify prescription ownership.
+
+    allowed = False
 
     if current_user.user.role == "patient":
         allowed = (
@@ -402,16 +448,13 @@ async def download_prescription_pdf(
             == current_user.doctor.doctor_id
         )
 
-    else:
-        allowed = False
-
     if not allowed:
         raise HTTPException(
             status_code=404,
             detail="Prescription not found.",
         )
 
-    # Validate supported PDF characters
+    # Validate supported PDF characters.
 
     content = confirmed.model_dump_json()
 
@@ -443,7 +486,7 @@ async def download_prescription_pdf(
             ),
         )
 
-    # Generate and return PDF
+    # Generate and return PDF.
 
     try:
         pdf_bytes = await run_in_threadpool(
@@ -473,12 +516,18 @@ async def download_prescription_pdf(
             status_code=500,
             detail="Unable to generate prescription PDF.",
         ) from exc
-        
+
+
+# ==========================================================
+# PATIENT AUDIO INSTRUCTIONS
+# ==========================================================
+
 @router.post("/{prescription_id}/audio")
 async def get_prescription_audio(
     prescription_id: str,
     current_user: AuthResponse = Depends(get_current_user),
 ):
+
     confirmed = await run_in_threadpool(
         get_prescription,
         prescription_id,
@@ -490,7 +539,7 @@ async def get_prescription_audio(
             detail="Prescription not found.",
         )
 
-    # Verify ownership.
+    # Verify prescription ownership.
 
     allowed = False
 
@@ -514,6 +563,8 @@ async def get_prescription_audio(
             detail="Prescription not found.",
         )
 
+    # Verify that approved narration exists.
+
     if not confirmed.narration_text:
         raise HTTPException(
             status_code=409,
@@ -523,11 +574,24 @@ async def get_prescription_audio(
             ),
         )
 
-    if settings.DEMO_MODE or not settings.sarvam_available:
+    # Demo audio fallback will be added in M8.3.
+
+    if settings.DEMO_MODE:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Live audio generation is disabled "
+                "in demo mode."
+            ),
+        )
+
+    if not settings.sarvam_available:
         raise HTTPException(
             status_code=503,
             detail="Audio service is currently unavailable.",
         )
+
+    # Generate audio from doctor-approved narration.
 
     try:
         audio_bytes = await synthesize_speech(
