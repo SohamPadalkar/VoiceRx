@@ -104,6 +104,12 @@ class ConfirmationRequest(BaseModel):
         max_length=2500,
     )
 
+class DoctorSummary(BaseModel):
+    doctor_id: str
+    full_name: str
+    clinic_name: str
+    registration_number: str
+    phone: str
 
 class ConfirmedPrescription(BaseModel):
     prescription_id: str
@@ -113,4 +119,5 @@ class ConfirmedPrescription(BaseModel):
     patient_id: str | None = None
     doctor_id: str | None = None
     narration_text: str | None = None
+    doctor: DoctorSummary | None = None
     status: Literal["confirmed"] = "confirmed"

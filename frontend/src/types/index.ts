@@ -68,4 +68,13 @@ export interface ConfirmedPrescription {
   doctor_id: string | null;
   status: "confirmed";
   narration_text: string | null;
+  doctor: DoctorSummary | null;
+}
+
+export interface DoctorSummary {
+  doctor_id: string;
+  full_name: string;
+  clinic_name: string;
+  registration_number: string;
+  phone: string;
 }

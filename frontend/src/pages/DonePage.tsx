@@ -1,7 +1,6 @@
 import {
   CheckCircle2,
   FileText,
-  MessageCircle,
   Plus,
   Clock,
 } from "lucide-react";
@@ -158,36 +157,31 @@ export default function DonePage({
 
       {/* WhatsApp placeholder */}
 
-      <section className="mt-4 rounded-2xl border border-line bg-white p-5 shadow-sm">
+      {confirmed.patient_id ? (
+        <div className="rounded-xl border border-primary/20 bg-primary-light p-4">
+          <p className="font-semibold text-primary-dark">
+            Saved to patient account
+          </p>
 
-        <div className="flex items-center gap-3">
-
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary-light text-primary">
-
-            <MessageCircle size={23} />
-
-          </div>
-
-          <div>
-            <h3 className="font-heading font-bold text-ink">
-              WhatsApp voice message
-            </h3>
-
-            <p className="mt-1 text-xs text-muted">
-              Delivery is not configured yet.
-            </p>
-          </div>
-
+          <p className="mt-1 text-sm text-muted">
+            The patient can access their prescription,
+            audio instructions and PDF from their VoiceRx
+            account.
+          </p>
         </div>
+      ) : (
+        <div className="rounded-xl border border-line bg-white p-4">
+          <p className="font-semibold text-ink">
+            Unlinked consultation
+          </p>
 
-        <button
-          disabled
-          className="mt-4 w-full cursor-not-allowed rounded-xl border border-line py-3 text-sm font-semibold text-muted opacity-50"
-        >
-          Send voice message
-        </button>
-
-      </section>
+          <p className="mt-1 text-sm text-muted">
+            Download or print the prescription for
+            the patient. This consultation is not linked
+            to a patient account.
+          </p>
+        </div>
+      )}
 
       {/* Next patient */}
 

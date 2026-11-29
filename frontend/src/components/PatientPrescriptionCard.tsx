@@ -13,6 +13,8 @@ import PrescriptionActions from "./PrescriptionActions";
 
 import type { ConfirmedPrescription } from "../types";
 
+import DoctorContactCard from "./DoctorContactCard";
+
 import PatientAudioPlayer from "./PatientAudioPlayer";
 
 interface PatientPrescriptionCardProps {
@@ -58,8 +60,14 @@ export default function PatientPrescriptionCard({
 
         <div className="min-w-0 flex-1">
           <h3 className="font-heading font-bold text-ink">
-            Consultation
+            {confirmed.doctor?.full_name || "Consultation"}
           </h3>
+
+          {confirmed.doctor && (
+            <p className="mt-1 text-xs text-muted">
+              {confirmed.doctor.clinic_name}
+            </p>
+          )}
 
           <p className="mt-1 text-sm text-muted">
             {date}
@@ -238,6 +246,8 @@ export default function PatientPrescriptionCard({
           <PrescriptionActions
             prescriptionId={confirmed.prescription_id}
           />
+
+          <DoctorContactCard doctor={confirmed.doctor} />
 
           {/* Prescription reference */}
 

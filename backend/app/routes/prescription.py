@@ -25,6 +25,7 @@ from app.schemas.prescription import (
     ExtractionResponse,
     ConfirmationRequest,
     ConfirmedPrescription,
+    DoctorSummary,
 )
 
 from app.repositories.prescription import (
@@ -333,6 +334,13 @@ async def confirm_prescription(
         doctor_id=doctor.doctor_id,
         status="confirmed",
         narration_text=narration,
+        doctor=DoctorSummary(
+            doctor_id=doctor.doctor_id,
+            full_name=doctor.full_name,
+            clinic_name=doctor.clinic_name,
+            registration_number=doctor.registration_number,
+            phone=doctor.phone,
+        ),
     )
 
     # 7. Persist prescription
