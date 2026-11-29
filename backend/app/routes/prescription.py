@@ -11,6 +11,8 @@ from app.schemas.prescription import (
 from app.schemas.prescription import (
     CorrectionRequest,
     CorrectionResponse,
+    Prescription,
+    ExtractionResponse,
 )
 
 from app.providers.gemini import extract_prescription
@@ -158,3 +160,17 @@ async def correct(request: CorrectionRequest):
                 "Please try again."
             ),
         )
+        
+@router.post(
+    "/validate",
+    response_model=ExtractionResponse,
+)
+async def validate_draft(prescription: Prescription):
+
+    issues = validate_prescription(prescription)
+
+    return ExtractionResponse(
+        prescription=prescription,
+        issues=issues,
+        requires_review=True,
+    )

@@ -126,3 +126,14 @@ export function getApiError(error: unknown): string {
     ? error.message
     : "Something went wrong. Please try again.";
 }
+
+export async function validatePrescription(
+  prescription: Prescription
+): Promise<ExtractionResponse> {
+  const response = await api.post<ExtractionResponse>(
+    "/prescriptions/validate",
+    prescription
+  );
+
+  return response.data;
+}

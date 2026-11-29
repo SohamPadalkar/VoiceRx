@@ -1,19 +1,33 @@
+import { useState } from "react";
+
 import {
   ArrowLeft,
+  AlertTriangle,
+  CheckCircle2,
+  ClipboardList,
   Pill,
   UserRound,
-  AlertTriangle,
-  ClipboardList,
-  FileText,
+  Pencil,
+  Plus,
+  Trash2,
   ShieldCheck,
+  FileText,
+  LoaderCircle,
 } from "lucide-react";
-
-import VoiceCorrection from "../components/VoiceCorrection";
 
 import type {
   Patient,
   ExtractionResponse,
+  Prescription,
 } from "../types";
+
+import VoiceCorrection from "../components/VoiceCorrection";
+import MedicineEditor from "../components/MedicineEditor";
+
+import {
+  validatePrescription,
+  getApiError,
+} from "../services/api";
 
 interface ReviewPageProps {
   patient: Patient;
@@ -23,27 +37,23 @@ interface ReviewPageProps {
   onUpdate: (result: ExtractionResponse) => void;
 }
 
+type Medicine = Prescription["medicines"][number];
+
 function Detail({
   label,
   value,
 }: {
   label: string;
-  value: string | number | null;
+  value?: string | number | null;
 }) {
-  const missing = value === null || value === "";
-
   return (
-    <div className="rounded-xl bg-background p-3">
-      <p className="mb-1 text-xs text-muted">
+    <div>
+      <p className="text-xs font-medium text-muted">
         {label}
       </p>
 
-      <p
-        className={`text-sm font-semibold ${
-          missing ? "text-amber-600" : "text-ink"
-        }`}
-      >
-        {missing ? "Not specified" : value}
+      <p className="mt-1 break-words text-sm font-semibold text-ink">
+        {value ?? "Not specified"}
       </p>
     </div>
   );
@@ -58,286 +68,707 @@ export default function ReviewPage({
 }: ReviewPageProps) {
   const { prescription, issues } = result;
 
+  const [editingId, setEditingId] =
+    useState<string | null>(null);
+
+  const [newMedicine, setNewMedicine] =
+    useState<Medicine | null>(null);
+
+  const [updating, setUpdating] = useState(false);
+  const [editError, setEditError] = useState("");
+
+  const [correctionMode, setCorrectionMode] =
+    useState(false);
+
+  const isEditing =
+    editingId !== null || newMedicine !== null;
+
   const blockingIssues = issues.filter(
     (issue) => issue.severity === "blocking"
   );
 
+  const warnings = issues.filter(
+    (issue) => issue.severity === "warning"
+  );
+
+  const hasBlockingIssues = blockingIssues.length > 0;
+
+  const languageNames: Record<string, string> = {
+    "hi-IN": "Hindi",
+    "mr-IN": "Marathi",
+    "en-IN": "English",
+  };
+
+  async function updateDraft(updated: Prescription) {
+    setUpdating(true);
+    setEditError("");
+
+    try {
+      const validated =
+        await validatePrescription(updated);
+
+      onUpdate(validated);
+    } catch (err) {
+      const message = getApiError(err);
+
+      setEditError(message);
+
+      throw new Error(message);
+    } finally {
+      setUpdating(false);
+    }
+  }
+
+  async function saveMedicine(updated: Medicine) {
+    await updateDraft({
+      ...prescription,
+
+      medicines: prescription.medicines.map(
+        (medicine) =>
+          medicine.id === updated.id
+            ? updated
+            : medicine
+      ),
+    });
+
+    setEditingId(null);
+  }
+
+  async function removeMedicine(id: string) {
+    if (updating || isEditing || correctionMode) {
+      return;
+    }
+
+    const confirmed = window.confirm(
+      "Remove this medicine from the prescription?"
+    );
+
+    if (!confirmed) return;
+
+    try {
+      await updateDraft({
+        ...prescription,
+
+        medicines: prescription.medicines.filter(
+          (medicine) => medicine.id !== id
+        ),
+      });
+    } catch {
+      // Error is displayed through editError.
+    }
+  }
+
+  function startAddingMedicine() {
+    setEditError("");
+
+    setNewMedicine({
+      id: crypto.randomUUID(),
+      name: null,
+      strength: null,
+      dose: null,
+      dose_unit: null,
+      route: null,
+      frequency: null,
+      timings: [],
+      food_timing: null,
+      days: null,
+      instructions: null,
+    });
+  }
+
+  async function addMedicine(medicine: Medicine) {
+    await updateDraft({
+      ...prescription,
+
+      medicines: [
+        ...prescription.medicines,
+        medicine,
+      ],
+    });
+
+    setNewMedicine(null);
+  }
+
   return (
-    <main className="mx-auto max-w-2xl px-5 py-8">
+    <main className="mx-auto w-full max-w-2xl px-4 pb-12 pt-6">
 
-      {/* Navigation */}
+      {/* Back button */}
 
-      <div className="mb-6 flex items-center justify-between">
-        <button
-          onClick={onBack}
-          className="flex items-center gap-2 text-sm text-muted"
-        >
-          <ArrowLeft size={18} />
-          Back
-        </button>
+      <button
+        onClick={onBack}
+        disabled={updating || isEditing || correctionMode}
+        className="mb-6 flex items-center gap-2 text-sm font-medium text-muted transition-colors hover:text-primary disabled:opacity-40"
+      >
+        <ArrowLeft size={18} />
+        Back to consultation
+      </button>
 
-        <span className="rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700">
-          Awaiting review
-        </span>
-      </div>
+      {/* Page heading */}
 
-      {/* Heading */}
+      <div className="mb-6">
 
-      <h2 className="font-heading text-3xl font-extrabold tracking-tight">
-        Review prescription
-      </h2>
-
-      <p className="mt-2 text-sm text-muted">
-        Verify every medicine and instruction before
-        confirming the prescription.
-      </p>
-
-      {/* Patient */}
-
-      <div className="my-6 flex items-center gap-4 rounded-2xl border border-line bg-white p-4">
-        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary-light text-primary">
-          <UserRound size={22} />
+        <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-primary-light px-3 py-1.5 text-xs font-semibold text-primary">
+          <ClipboardList size={14} />
+          STEP 03 — REVIEW
         </div>
 
-        <div>
-          <h3 className="font-bold">
-            {patient.name}
-          </h3>
+        <h1 className="font-heading text-3xl font-bold text-ink">
+          Review prescription
+        </h1>
 
-          <p className="text-xs text-muted">
-            +91 {patient.phone}
-          </p>
-        </div>
+        <p className="mt-2 text-sm leading-relaxed text-muted">
+          Verify the generated prescription and make
+          any necessary corrections before confirming.
+        </p>
+
       </div>
+
+      {/* Patient information */}
+
+      <section className="mb-6 rounded-2xl border border-line bg-white p-5 shadow-sm">
+
+        <div className="mb-4 flex items-center gap-3">
+
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary-light text-primary">
+            <UserRound size={22} />
+          </div>
+
+          <div>
+            <p className="text-xs font-medium text-muted">
+              PATIENT
+            </p>
+
+            <h2 className="font-heading text-lg font-bold text-ink">
+              {patient.name}
+            </h2>
+          </div>
+
+        </div>
+
+        <div className="grid grid-cols-2 gap-4">
+
+          <Detail
+            label="Phone number"
+            value={patient.phone}
+          />
+
+          <Detail
+            label="Preferred language"
+            value={
+              languageNames[patient.language] ??
+              patient.language
+            }
+          />
+
+        </div>
+
+      </section>
 
       {/* Validation issues */}
 
-      {issues.length > 0 && (
-        <section className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-5">
+      {issues.length > 0 ? (
+        <section
+          className={`mb-6 rounded-2xl border p-4 ${
+            hasBlockingIssues
+              ? "border-red-200 bg-red-50"
+              : "border-amber-200 bg-amber-50"
+          }`}
+        >
 
-          <div className="mb-3 flex items-center gap-2 font-semibold text-amber-800">
+          <div
+            className={`flex items-center gap-2 font-semibold ${
+              hasBlockingIssues
+                ? "text-red-700"
+                : "text-amber-800"
+            }`}
+          >
             <AlertTriangle size={20} />
 
-            {blockingIssues.length > 0
-              ? "Clarification required"
-              : "Review warnings"}
+            {hasBlockingIssues
+              ? "Prescription needs attention"
+              : "Review recommended"}
           </div>
 
-          <div className="space-y-2">
-            {issues.map((issue, index) => (
-              <div
-                key={index}
-                className="text-sm text-amber-900"
-              >
-                <span className="font-semibold">
-                  {issue.severity === "blocking"
-                    ? "Required: "
-                    : "Warning: "}
-                </span>
+          <div className="mt-3 space-y-2">
 
-                {issue.message}
+            {blockingIssues.map((issue, index) => (
+              <div
+                key={`blocking-${index}`}
+                className="flex items-start gap-2 text-sm text-red-700"
+              >
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" />
+
+                <p>{issue.message}</p>
               </div>
             ))}
+
+            {warnings.map((issue, index) => (
+              <div
+                key={`warning-${index}`}
+                className="flex items-start gap-2 text-sm text-amber-800"
+              >
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
+
+                <p>{issue.message}</p>
+              </div>
+            ))}
+
+          </div>
+
+        </section>
+      ) : (
+        <section className="mb-6 flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+
+          <CheckCircle2
+            size={22}
+            className="shrink-0 text-emerald-600"
+          />
+
+          <div>
+            <p className="font-semibold text-emerald-800">
+              No missing-field warnings
+            </p>
+
+            <p className="mt-1 text-sm text-emerald-700">
+              Please verify the clinical accuracy of
+              every medicine and instruction.
+            </p>
           </div>
 
         </section>
       )}
 
-      {/* Medicines */}
+      {/* Medicines heading */}
+
+      <div className="mb-4 flex items-center justify-between">
+
+        <h2 className="font-heading text-xl font-bold text-ink">
+          Medicines
+        </h2>
+
+        <span className="rounded-full bg-primary-light px-3 py-1 text-xs font-semibold text-primary">
+          {prescription.medicines.length}{" "}
+          {prescription.medicines.length === 1
+            ? "medicine"
+            : "medicines"}
+        </span>
+
+      </div>
+
+      {/* Medicines list */}
 
       <div className="space-y-4">
 
-        {prescription.medicines.length === 0 && (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-            No medicines were extracted. Verify the
-            original consultation instructions.
+        {prescription.medicines.length === 0 &&
+          !newMedicine && (
+            <div className="rounded-2xl border border-dashed border-line bg-white p-6 text-center">
+
+              <Pill
+                size={30}
+                className="mx-auto mb-3 text-muted"
+              />
+
+              <p className="font-semibold text-ink">
+                No medicines in this draft
+              </p>
+
+              <p className="mt-1 text-sm text-muted">
+                Add a medicine if clinically required.
+              </p>
+
+            </div>
+          )}
+
+        {prescription.medicines.map(
+          (medicine, index) =>
+            editingId === medicine.id ? (
+              <MedicineEditor
+                key={medicine.id}
+                medicine={medicine}
+                onSave={saveMedicine}
+                onCancel={() => {
+                  setEditingId(null);
+                  setEditError("");
+                }}
+              />
+            ) : (
+              <section
+                key={medicine.id}
+                className="rounded-2xl border border-line bg-white p-5 shadow-sm"
+              >
+
+                {/* Medicine card header */}
+
+                <div className="mb-4 flex items-center justify-between">
+
+                  <div className="flex items-center gap-2 text-sm font-semibold text-primary">
+
+                    <Pill size={18} />
+
+                    Medicine{" "}
+                    {String(index + 1).padStart(2, "0")}
+
+                  </div>
+
+                  <div className="flex items-center gap-2">
+
+                    <button
+                      title="Edit medicine"
+                      aria-label="Edit medicine"
+                      disabled={
+                        isEditing ||
+                        updating ||
+                        correctionMode
+                      }
+                      onClick={() => {
+                        setEditError("");
+                        setEditingId(medicine.id);
+                      }}
+                      className="rounded-lg bg-primary-light p-2.5 text-primary transition-opacity hover:opacity-80 disabled:opacity-40"
+                    >
+                      <Pencil size={16} />
+                    </button>
+
+                    <button
+                      title="Remove medicine"
+                      aria-label="Remove medicine"
+                      disabled={
+                        isEditing ||
+                        updating ||
+                        correctionMode
+                      }
+                      onClick={() =>
+                        void removeMedicine(medicine.id)
+                      }
+                      className="rounded-lg bg-red-50 p-2.5 text-red-600 transition-opacity hover:opacity-80 disabled:opacity-40"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+
+                  </div>
+
+                </div>
+
+                {/* Medicine name */}
+
+                <h3 className="font-heading text-xl font-bold text-ink">
+                  {medicine.name ?? "Unknown medicine"}
+                </h3>
+
+                <p className="mt-1 text-sm font-medium text-muted">
+                  {medicine.strength ??
+                    "Strength not specified"}
+                </p>
+
+                <div className="my-4 border-t border-line" />
+
+                {/* Medicine details */}
+
+                <div className="grid grid-cols-2 gap-x-4 gap-y-5">
+
+                  <Detail
+                    label="Dosage"
+                    value={
+                      medicine.dose
+                        ? [
+                            medicine.dose,
+                            medicine.dose_unit,
+                          ]
+                            .filter(Boolean)
+                            .join(" ")
+                        : null
+                    }
+                  />
+
+                  <Detail
+                    label="Frequency"
+                    value={medicine.frequency}
+                  />
+
+                  <Detail
+                    label="Duration"
+                    value={
+                      medicine.days !== null &&
+                      medicine.days !== undefined
+                        ? `${medicine.days} days`
+                        : null
+                    }
+                  />
+
+                  <Detail
+                    label="Route"
+                    value={medicine.route}
+                  />
+
+                  <Detail
+                    label="Timings"
+                    value={
+                      medicine.timings.length > 0
+                        ? medicine.timings.join(", ")
+                        : null
+                    }
+                  />
+
+                  <Detail
+                    label="Food timing"
+                    value={medicine.food_timing}
+                  />
+
+                </div>
+
+                {/* Additional instructions */}
+
+                {medicine.instructions && (
+                  <div className="mt-5 rounded-xl bg-background p-3">
+
+                    <p className="text-xs font-semibold text-muted">
+                      ADDITIONAL INSTRUCTIONS
+                    </p>
+
+                    <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed text-ink">
+                      {medicine.instructions}
+                    </p>
+
+                  </div>
+                )}
+
+              </section>
+            )
+        )}
+
+        {/* Add medicine */}
+
+        {newMedicine ? (
+          <MedicineEditor
+            key={newMedicine.id}
+            medicine={newMedicine}
+            onSave={addMedicine}
+            onCancel={() => {
+              setNewMedicine(null);
+              setEditError("");
+            }}
+          />
+        ) : (
+          <button
+            disabled={
+              isEditing ||
+              updating ||
+              correctionMode
+            }
+            onClick={startAddingMedicine}
+            className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line py-4 text-sm font-semibold text-primary transition-colors hover:border-primary disabled:opacity-40"
+          >
+            <Plus size={19} />
+            Add medicine
+          </button>
+        )}
+
+        {/* Update status */}
+
+        {updating && (
+          <div
+            role="status"
+            className="flex items-center justify-center gap-2 py-2 text-sm text-primary"
+          >
+            <LoaderCircle
+              size={17}
+              className="animate-spin"
+            />
+
+            Validating prescription...
           </div>
         )}
 
-        {prescription.medicines.map((medicine, index) => (
-          <section
-            key={`${medicine.id}-${index}`}
-            className="rounded-2xl border border-line bg-white p-5 shadow-sm"
+        {editError && (
+          <div
+            role="alert"
+            className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
           >
-
-            <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-primary">
-              <Pill size={18} />
-
-              Medicine {String(index + 1).padStart(2, "0")}
-            </div>
-
-            <h3 className="mb-4 font-heading text-xl font-extrabold">
-              {medicine.name || "Unknown medicine"}{" "}
-              {medicine.strength || ""}
-            </h3>
-
-            <div className="grid grid-cols-2 gap-3">
-
-              <Detail
-                label="Dosage"
-                value={
-                  medicine.dose && medicine.dose_unit
-                    ? `${medicine.dose} ${medicine.dose_unit}`
-                    : null
-                }
-              />
-
-              <Detail
-                label="Frequency"
-                value={medicine.frequency}
-              />
-
-              <Detail
-                label="Timings"
-                value={medicine.timings.join(", ") || null}
-              />
-
-              <Detail
-                label="Duration"
-                value={
-                  medicine.days !== null
-                    ? `${medicine.days} days`
-                    : null
-                }
-              />
-
-              <Detail
-                label="Food timing"
-                value={medicine.food_timing}
-              />
-
-              <Detail
-                label="Route"
-                value={medicine.route}
-              />
-
-            </div>
-
-            {medicine.instructions && (
-              <div className="mt-4 rounded-xl bg-teal-50 p-3 text-sm text-primary-dark">
-                {medicine.instructions}
-              </div>
-            )}
-
-          </section>
-        ))}
+            {editError}
+          </div>
+        )}
 
       </div>
 
-      {/* Additional advice */}
+      {/* General advice */}
 
-      {prescription.advice.length > 0 && (
-        <section className="mt-5 rounded-2xl border border-line bg-white p-5">
+      <section className="mt-6 rounded-2xl border border-line bg-white p-5 shadow-sm">
 
-          <div className="mb-4 flex items-center gap-2 font-bold">
-            <ClipboardList
-              size={19}
-              className="text-primary"
-            />
+        <div className="mb-4 flex items-center gap-2">
 
-            Additional advice
-          </div>
+          <ClipboardList
+            size={20}
+            className="text-primary"
+          />
 
-          <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed">
+          <h2 className="font-heading text-lg font-bold text-ink">
+            General advice
+          </h2>
+
+        </div>
+
+        {prescription.advice.length > 0 ? (
+          <ul className="space-y-3">
+
             {prescription.advice.map((advice, index) => (
-              <li key={index}>
-                {advice}
+              <li
+                key={index}
+                className="flex items-start gap-3 text-sm leading-relaxed text-ink"
+              >
+
+                <CheckCircle2
+                  size={17}
+                  className="mt-0.5 shrink-0 text-primary"
+                />
+
+                <span>{advice}</span>
+
               </li>
             ))}
-          </ul>
 
-        </section>
-      )}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted">
+            No additional advice specified.
+          </p>
+        )}
+
+      </section>
 
       {/* Follow-up */}
 
-      {prescription.follow_up && (
-        <section className="mt-5 rounded-2xl border border-line bg-white p-5">
+      <section className="mt-4 rounded-2xl border border-line bg-white p-5 shadow-sm">
 
-          <h3 className="mb-2 font-bold">
-            Follow-up
-          </h3>
+        <h2 className="font-heading text-lg font-bold text-ink">
+          Follow-up
+        </h2>
 
-          <p className="text-sm">
-            {prescription.follow_up}
-          </p>
+        <p className="mt-2 text-sm leading-relaxed text-muted">
+          {prescription.follow_up ??
+            "No follow-up instructions specified."}
+        </p>
 
-        </section>
+      </section>
+
+      {/* Typed AI corrections */}
+
+      {!isEditing && !updating && (
+        <div className="mt-6">
+
+          {!correctionMode ? (
+            <button
+              onClick={() => setCorrectionMode(true)}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-primary bg-primary-light py-3.5 text-sm font-semibold text-primary"
+            >
+              <Pencil size={17} />
+              Correct using AI
+            </button>
+          ) : (
+            <>
+              <VoiceCorrection
+                key={JSON.stringify(prescription)}
+                result={result}
+                onUpdate={(updated) => {
+                  onUpdate(updated);
+                  setCorrectionMode(false);
+                }}
+              />
+
+              <button
+                onClick={() => setCorrectionMode(false)}
+                className="mt-3 w-full rounded-xl border border-line bg-white py-3 text-sm font-medium text-muted"
+              >
+                Close AI correction
+              </button>
+            </>
+          )}
+
+        </div>
       )}
 
-      {/* Original transcript */}
+      {/* Original consultation transcript */}
 
-      <details className="mt-5 rounded-2xl border border-line bg-white p-5">
+      <details className="mt-6 rounded-2xl border border-line bg-white p-5 shadow-sm">
 
-        <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
-          <FileText
-            size={17}
-            className="text-primary"
-          />
+        <summary className="cursor-pointer font-semibold text-ink">
+          <span className="ml-1 inline-flex items-center gap-2">
 
-          View original transcript
+            <FileText
+              size={18}
+              className="text-primary"
+            />
+
+            Original consultation transcript
+
+          </span>
         </summary>
 
-        <p className="mt-4 whitespace-pre-wrap text-sm leading-relaxed text-muted">
-          {transcript}
-        </p>
+        <div className="mt-4 rounded-xl bg-background p-4">
+
+          <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-muted">
+            {transcript ||
+              "No consultation transcript available."}
+          </p>
+
+        </div>
 
       </details>
 
-      {/* Voice correction */}
-
-      <VoiceCorrection
-        result={result}
-        onUpdate={onUpdate}
-      />
-
       {/* Doctor verification */}
 
-      <div className="mt-6 rounded-xl border border-line bg-white p-4">
+      <section className="mt-6 rounded-2xl border border-primary/20 bg-primary-light p-5">
 
-        <div className="flex items-center gap-2 text-sm font-semibold">
+        <div className="flex items-start gap-3">
+
           <ShieldCheck
-            size={19}
-            className="text-primary"
+            size={24}
+            className="shrink-0 text-primary"
           />
 
-          Doctor verification required
+          <div>
+
+            <h3 className="font-heading font-bold text-ink">
+              Doctor verification required
+            </h3>
+
+            <p className="mt-2 text-sm leading-relaxed text-muted">
+              This prescription was generated with AI
+              assistance. Verify all medicine names,
+              strengths, dosages, durations and
+              instructions before approving it.
+            </p>
+
+          </div>
+
         </div>
 
-        <p className="mt-2 text-xs leading-relaxed text-muted">
-          This is an unconfirmed AI-generated draft.
-          Verify all medicines, dosages, timings and
-          instructions. Use voice correction to resolve
-          any inaccuracies before confirmation.
-        </p>
+      </section>
 
-        {blockingIssues.length > 0 && (
-          <div className="mt-3 flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
-            <AlertTriangle
-              size={16}
-              className="shrink-0"
-            />
+      {/* Confirmation — next milestone */}
 
+      <div className="mt-6">
+
+        {hasBlockingIssues && (
+          <p className="mb-3 text-center text-sm font-medium text-red-600">
             Resolve all {blockingIssues.length} required
-            clarification(s) before confirming.
-          </div>
+            validation issues before confirming.
+          </p>
         )}
 
+        <button
+          disabled
+          className="flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-primary py-4 font-semibold text-white opacity-50"
+        >
+          <CheckCircle2 size={20} />
+          Confirm prescription
+        </button>
+
+        <p className="mt-3 text-center text-xs text-muted">
+          Prescription confirmation will be enabled
+          in the next milestone.
+        </p>
+
       </div>
-
-      {/* Confirmation placeholder */}
-
-      <button
-        disabled
-        className="mt-4 w-full cursor-not-allowed rounded-xl bg-primary py-4 font-semibold text-white opacity-40"
-      >
-        Confirm prescription
-      </button>
-
-      <p className="mt-2 text-center text-xs text-muted">
-        Prescription confirmation will be enabled
-        in the next milestone.
-      </p>
 
     </main>
   );
