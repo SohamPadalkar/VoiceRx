@@ -5,6 +5,7 @@ from app.config import settings
 from app.database import get_connection
 from app.schemas.auth import (
     PatientRegisterRequest,
+    DoctorRegisterRequest,
     AuthResponse,
     UserResponse,
     PatientProfile,
@@ -199,3 +200,50 @@ def delete_session(token: str):
             """,
             (hash_session_token(token),),
         )
+        
+def create_doctor(request: DoctorRegisterRequest):
+    user_id = str(uuid4())
+    doctor_id = f"VRX-D-{uuid4().hex.upper()}"
+    created_at = datetime.now(timezone.utc).isoformat()
+
+    password_hash = hash_password(request.password)
+
+    with get_connection() as connection:
+        connection.execute(
+            """
+            INSERT INTO users (
+                user_id, email, password_hash,
+                role, created_at
+            )
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                user_id,
+                str(request.email).lower(),
+                password_hash,
+                "doctor",
+                created_at,
+            ),
+        )
+
+        connection.execute(
+            """
+            INSERT INTO doctors (
+                doctor_id, user_id, full_name,
+                phone, clinic_name,
+                registration_number, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                doctor_id,
+                user_id,
+                request.full_name.strip(),
+                request.phone,
+                request.clinic_name.strip(),
+                request.registration_number.strip(),
+                created_at,
+            ),
+        )
+
+    return user_id
