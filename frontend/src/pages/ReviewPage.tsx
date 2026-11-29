@@ -8,6 +8,8 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
+import VoiceCorrection from "../components/VoiceCorrection";
+
 import type {
   Patient,
   ExtractionResponse,
@@ -18,6 +20,7 @@ interface ReviewPageProps {
   result: ExtractionResponse;
   transcript: string;
   onBack: () => void;
+  onUpdate: (result: ExtractionResponse) => void;
 }
 
 function Detail({
@@ -51,6 +54,7 @@ export default function ReviewPage({
   result,
   transcript,
   onBack,
+  onUpdate,
 }: ReviewPageProps) {
   const { prescription, issues } = result;
 
@@ -60,6 +64,8 @@ export default function ReviewPage({
 
   return (
     <main className="mx-auto max-w-2xl px-5 py-8">
+
+      {/* Navigation */}
 
       <div className="mb-6 flex items-center justify-between">
         <button
@@ -74,6 +80,8 @@ export default function ReviewPage({
           Awaiting review
         </span>
       </div>
+
+      {/* Heading */}
 
       <h2 className="font-heading text-3xl font-extrabold tracking-tight">
         Review prescription
@@ -109,6 +117,7 @@ export default function ReviewPage({
 
           <div className="mb-3 flex items-center gap-2 font-semibold text-amber-800">
             <AlertTriangle size={20} />
+
             {blockingIssues.length > 0
               ? "Clarification required"
               : "Review warnings"}
@@ -125,6 +134,7 @@ export default function ReviewPage({
                     ? "Required: "
                     : "Warning: "}
                 </span>
+
                 {issue.message}
               </div>
             ))}
@@ -152,6 +162,7 @@ export default function ReviewPage({
 
             <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-primary">
               <Pill size={18} />
+
               Medicine {String(index + 1).padStart(2, "0")}
             </div>
 
@@ -213,7 +224,7 @@ export default function ReviewPage({
 
       </div>
 
-      {/* Advice */}
+      {/* Additional advice */}
 
       {prescription.advice.length > 0 && (
         <section className="mt-5 rounded-2xl border border-line bg-white p-5">
@@ -223,20 +234,26 @@ export default function ReviewPage({
               size={19}
               className="text-primary"
             />
+
             Additional advice
           </div>
 
           <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed">
             {prescription.advice.map((advice, index) => (
-              <li key={index}>{advice}</li>
+              <li key={index}>
+                {advice}
+              </li>
             ))}
           </ul>
 
         </section>
       )}
 
+      {/* Follow-up */}
+
       {prescription.follow_up && (
         <section className="mt-5 rounded-2xl border border-line bg-white p-5">
+
           <h3 className="mb-2 font-bold">
             Follow-up
           </h3>
@@ -244,6 +261,7 @@ export default function ReviewPage({
           <p className="text-sm">
             {prescription.follow_up}
           </p>
+
         </section>
       )}
 
@@ -252,7 +270,11 @@ export default function ReviewPage({
       <details className="mt-5 rounded-2xl border border-line bg-white p-5">
 
         <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
-          <FileText size={17} className="text-primary" />
+          <FileText
+            size={17}
+            className="text-primary"
+          />
+
           View original transcript
         </summary>
 
@@ -262,29 +284,60 @@ export default function ReviewPage({
 
       </details>
 
-      {/* Confirmation placeholder */}
+      {/* Voice correction */}
+
+      <VoiceCorrection
+        result={result}
+        onUpdate={onUpdate}
+      />
+
+      {/* Doctor verification */}
 
       <div className="mt-6 rounded-xl border border-line bg-white p-4">
 
         <div className="flex items-center gap-2 text-sm font-semibold">
-          <ShieldCheck size={19} className="text-primary" />
+          <ShieldCheck
+            size={19}
+            className="text-primary"
+          />
+
           Doctor verification required
         </div>
 
         <p className="mt-2 text-xs leading-relaxed text-muted">
           This is an unconfirmed AI-generated draft.
-          Voice correction and confirmation will be
-          enabled in the next milestone.
+          Verify all medicines, dosages, timings and
+          instructions. Use voice correction to resolve
+          any inaccuracies before confirmation.
         </p>
+
+        {blockingIssues.length > 0 && (
+          <div className="mt-3 flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
+            <AlertTriangle
+              size={16}
+              className="shrink-0"
+            />
+
+            Resolve all {blockingIssues.length} required
+            clarification(s) before confirming.
+          </div>
+        )}
 
       </div>
 
+      {/* Confirmation placeholder */}
+
       <button
         disabled
-        className="mt-4 w-full rounded-xl bg-primary py-4 font-semibold text-white opacity-40"
+        className="mt-4 w-full cursor-not-allowed rounded-xl bg-primary py-4 font-semibold text-white opacity-40"
       >
         Confirm prescription
       </button>
+
+      <p className="mt-2 text-center text-xs text-muted">
+        Prescription confirmation will be enabled
+        in the next milestone.
+      </p>
 
     </main>
   );

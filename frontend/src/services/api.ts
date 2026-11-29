@@ -2,22 +2,25 @@ import axios from "axios";
 
 import type {
   ExtractionResponse,
+  Prescription,
+  TranscriptionResponse,
+  CorrectionResponse,
 } from "../types";
 
 const api = axios.create({
   baseURL: "/api",
   timeout: 40000,
-  headers: {
-    "Content-Type": "application/json",
-  },
 });
+
+// Extract prescription from consultation transcript
 
 export async function extractPrescription(
   transcript: string
 ): Promise<ExtractionResponse> {
-
   if (!transcript.trim()) {
-    throw new Error("The consultation transcript is empty.");
+    throw new Error(
+      "The consultation transcript is empty."
+    );
   }
 
   const response = await api.post<ExtractionResponse>(
@@ -30,10 +33,66 @@ export async function extractPrescription(
   return response.data;
 }
 
+// Correct existing prescription
+
+export async function correctPrescription(
+  prescription: Prescription,
+  command: string
+): Promise<CorrectionResponse> {
+  if (!command.trim()) {
+    throw new Error(
+      "The correction command is empty."
+    );
+  }
+
+  const response = await api.post<CorrectionResponse>(
+    "/prescriptions/correct",
+    {
+      prescription,
+      command: command.trim(),
+    }
+  );
+
+  return response.data;
+}
+
+// Transcribe recorded audio
+
+export async function transcribeAudio(
+  audio: Blob
+): Promise<TranscriptionResponse> {
+  if (!audio.size) {
+    throw new Error("The recorded audio is empty.");
+  }
+
+  const formData = new FormData();
+
+  const extension = audio.type.includes("mp4")
+    ? "mp4"
+    : audio.type.includes("wav")
+      ? "wav"
+      : audio.type.includes("ogg")
+        ? "ogg"
+        : "webm";
+
+  formData.append(
+    "audio",
+    audio,
+    `correction.${extension}`
+  );
+
+  const response = await api.post<TranscriptionResponse>(
+    "/speech/transcribe",
+    formData
+  );
+
+  return response.data;
+}
+
+// Handle API errors
+
 export function getApiError(error: unknown): string {
-
   if (axios.isAxiosError(error)) {
-
     if (error.code === "ECONNABORTED") {
       return "The AI provider took too long. Please try again.";
     }
@@ -42,6 +101,20 @@ export function getApiError(error: unknown): string {
 
     if (typeof detail === "string") {
       return detail;
+    }
+
+    // FastAPI validation errors
+
+    if (Array.isArray(detail)) {
+      return detail
+        .map((issue) => {
+          const field = Array.isArray(issue.loc)
+            ? issue.loc.join(" → ")
+            : "Request";
+
+          return `${field}: ${issue.msg}`;
+        })
+        .join("; ");
     }
 
     if (!error.response) {

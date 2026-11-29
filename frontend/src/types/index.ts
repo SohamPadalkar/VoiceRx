@@ -51,3 +51,10 @@ export interface TranscriptionResponse {
   language_code: string | null;
   request_id: string | null;
 }
+
+export interface CorrectionResponse extends ExtractionResponse {
+  applied: boolean;
+  summary: string;
+  clarification: string | null;
+}
+

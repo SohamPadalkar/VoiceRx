@@ -103,6 +103,7 @@ export default function App() {
           patient={patient}
           result={result}
           transcript={transcript}
+          onUpdate={setResult}
           onBack={() => {
             if (
               window.confirm(
