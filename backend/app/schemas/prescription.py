@@ -99,6 +99,10 @@ class ConfirmationRequest(BaseModel):
     patient: Patient
     prescription: Prescription
     doctor_verified: bool = False
+    narration_text: str = Field(
+        min_length=1,
+        max_length=2500,
+    )
 
 
 class ConfirmedPrescription(BaseModel):
@@ -108,4 +112,5 @@ class ConfirmedPrescription(BaseModel):
     confirmed_at: str
     patient_id: str | None = None
     doctor_id: str | None = None
+    narration_text: str | None = None
     status: Literal["confirmed"] = "confirmed"

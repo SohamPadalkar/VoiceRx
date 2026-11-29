@@ -1,91 +1,151 @@
+import { useState } from "react";
+
 import {
-    HeartPulse,
-    FileText,
-    Headphones,
-    LogOut,
+  HeartPulse,
+  LogOut,
+  QrCode,
+  ChevronDown,
+  ChevronUp,
+  ShieldCheck,
 } from "lucide-react";
+
+import PatientQRCode from "../components/PatientQRCode";
+import PatientPrescriptionHistory from "../components/PatientPrescriptionHistory";
 
 import type { PatientProfile } from "../types/auth";
 
-import PatientQRCode from "../components/PatientQRCode";
-
 interface PatientDashboardProps {
-    patient: PatientProfile;
-    onLogout: () => void;
+  patient: PatientProfile;
+  onLogout: () => void;
 }
 
 const languageNames = {
-    "en-IN": "English",
-    "hi-IN": "हिन्दी",
-    "mr-IN": "मराठी",
+  "en-IN": "English",
+  "hi-IN": "हिन्दी",
+  "mr-IN": "मराठी",
 };
 
 export default function PatientDashboard({
-    patient,
-    onLogout,
+  patient,
+  onLogout,
 }: PatientDashboardProps) {
-    return (
-        <main className="mx-auto max-w-3xl p-5">
+  const [showQR, setShowQR] = useState(false);
 
-            <div className="mb-8 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                    <div className="rounded-xl bg-primary-light p-3 text-primary">
-                        <HeartPulse size={25} />
-                    </div>
+  return (
+    <div className="min-h-screen bg-background">
 
-                    <div>
-                        <h1 className="font-heading text-xl font-bold text-ink">
-                            VoiceRx
-                        </h1>
-                        <p className="text-xs text-muted">Patient portal</p>
-                    </div>
-                </div>
+      {/* Header */}
 
-                <button
-                    onClick={onLogout}
-                    className="flex items-center gap-2 rounded-xl border border-line px-4 py-2 text-sm text-muted"
-                >
-                    <LogOut size={16} />
-                    Logout
-                </button>
+      <header className="sticky top-0 z-50 border-b border-line bg-white">
+        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-5 py-4">
+
+          <div className="flex items-center gap-3">
+            <div className="rounded-xl bg-primary p-3 text-white">
+              <HeartPulse size={24} />
             </div>
 
-            <div className="mb-6 rounded-3xl bg-primary p-7 text-white">
-                <p className="mb-2 text-sm opacity-80">Welcome back</p>
+            <div>
+              <h1 className="font-heading text-xl font-extrabold tracking-tight">
+                Voice<span className="text-primary">Rx</span>
+              </h1>
 
-                <h2 className="font-heading text-3xl font-bold">
-                    {patient.full_name}
-                </h2>
+              <p className="text-xs text-muted">
+                Patient portal
+              </p>
+            </div>
+          </div>
 
-                <p className="mt-3 text-sm opacity-80">
-                    Preferred language: {languageNames[patient.language]}
-                </p>
+          <button
+            type="button"
+            onClick={onLogout}
+            className="flex items-center gap-2 rounded-xl border border-line px-4 py-2.5 text-sm font-medium text-ink transition hover:bg-background"
+          >
+            <LogOut size={16} />
+            Logout
+          </button>
+
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-3xl space-y-6 px-5 py-6">
+
+        {/* Welcome banner */}
+
+        <section className="rounded-3xl bg-primary p-6 text-white sm:p-8">
+          <p className="text-sm text-white/75">
+            Welcome back
+          </p>
+
+          <h2 className="mt-2 font-heading text-3xl font-extrabold">
+            {patient.full_name}
+          </h2>
+
+          <p className="mt-2 text-sm text-white/85">
+            Your health, in your language.
+          </p>
+
+          <div className="mt-5 inline-flex rounded-full bg-white/15 px-3 py-1.5 text-xs font-medium">
+            Preferred language: {languageNames[patient.language]}
+          </div>
+        </section>
+
+        {/* Collapsible QR */}
+
+        <section className="overflow-hidden rounded-2xl border border-line bg-white">
+
+          <button
+            type="button"
+            aria-expanded={showQR}
+            onClick={() => setShowQR(!showQR)}
+            className="flex w-full items-center gap-4 p-5 text-left"
+          >
+            <div className="rounded-xl bg-primary-light p-3 text-primary">
+              <QrCode size={25} />
             </div>
 
-            <div className="mb-5">
-                <PatientQRCode patient={patient} />
+            <div className="flex-1">
+              <h3 className="font-heading font-bold text-ink">
+                Your patient QR
+              </h3>
+
+              <p className="mt-1 text-xs text-muted">
+                Show at your next consultation
+              </p>
             </div>
 
-            <div className="rounded-2xl border border-line bg-white p-6">
-                <FileText size={28} className="mb-3 text-primary" />
+            {showQR ? (
+              <ChevronUp size={20} className="text-muted" />
+            ) : (
+              <ChevronDown size={20} className="text-muted" />
+            )}
+          </button>
 
-                <h3 className="font-heading text-lg font-bold text-ink">
-                    Your prescriptions
-                </h3>
-
-                <div className="py-10 text-center">
-                    <Headphones size={36} className="mx-auto mb-4 text-muted" />
-
-                    <p className="font-medium text-ink">
-                        Prescription history coming soon
-                    </p>
-
-                    <p className="mt-2 text-sm text-muted">
-                        Your prescriptions and voice instructions will appear here.
-                    </p>
-                </div>
+          {showQR && (
+            <div className="border-t border-line p-3">
+              <PatientQRCode patient={patient} />
             </div>
+          )}
 
-        </main>
-    );
+        </section>
+
+        {/* Prescription history */}
+
+        <PatientPrescriptionHistory
+          key={patient.patient_id}
+        />
+
+        {/* Footer */}
+
+        <footer className="flex items-center justify-center gap-2 py-4 text-center text-xs text-muted">
+          <ShieldCheck
+            size={16}
+            className="shrink-0 text-primary"
+          />
+
+          Prescriptions are reviewed and confirmed by your doctor.
+        </footer>
+
+      </main>
+    </div>
+  );
 }

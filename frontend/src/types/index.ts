@@ -67,4 +67,5 @@ export interface ConfirmedPrescription {
   patient_id: string | null;
   doctor_id: string | null;
   status: "confirmed";
+  narration_text: string | null;
 }

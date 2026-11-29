@@ -68,12 +68,12 @@ export default function ConfirmPrescription({
     setError("");
 
     try {
-      const confirmed =
-        await confirmPrescription(
-          patient,
-          prescription,
-          verified
-        );
+      const confirmed = await confirmPrescription(
+        patient,
+        prescription,
+        verified,
+        generateNarration(prescription, patient.language),
+      );
 
       onConfirmed(confirmed);
     } catch (err) {

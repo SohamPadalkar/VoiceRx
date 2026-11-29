@@ -21,9 +21,10 @@ def save_prescription(
                 confirmed_at,
                 status,
                 patient_id,
-                doctor_id
+                doctor_id,
+                narration_text
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 confirmed.prescription_id,
@@ -33,6 +34,7 @@ def save_prescription(
                 confirmed.status,
                 confirmed.patient_id,
                 confirmed.doctor_id,
+                confirmed.narration_text,
             ),
         )
 
@@ -51,6 +53,7 @@ def row_to_prescription(row) -> ConfirmedPrescription:
         confirmed_at=row["confirmed_at"],
         patient_id=row["patient_id"],
         doctor_id=row["doctor_id"],
+        narration_text=row["narration_text"],
         status=row["status"],
     )
 
@@ -69,10 +72,7 @@ def get_prescription(
             (prescription_id,),
         ).fetchone()
 
-        if row is None:
-            return None
-
-        return row_to_prescription(row)
+        return row_to_prescription(row) if row else None
 
 
 def get_patient_prescriptions(
@@ -85,7 +85,7 @@ def get_patient_prescriptions(
             SELECT *
             FROM prescriptions
             WHERE patient_id = ?
-            AND status = 'confirmed'
+              AND status = 'confirmed'
             ORDER BY confirmed_at DESC
             """,
             (patient_id,),

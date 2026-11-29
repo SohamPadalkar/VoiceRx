@@ -164,17 +164,18 @@ export async function synthesizeSpeech(
 export async function confirmPrescription(
   patient: Patient,
   prescription: Prescription,
-  doctorVerified: boolean
+  doctorVerified: boolean,
+  narrationText: string,
 ): Promise<ConfirmedPrescription> {
-  const response =
-    await api.post<ConfirmedPrescription>(
-      "/prescriptions/confirm",
-      {
-        patient,
-        prescription,
-        doctor_verified: doctorVerified,
-      }
-    );
+  const response = await api.post<ConfirmedPrescription>(
+    "/prescriptions/confirm",
+    {
+      patient,
+      prescription,
+      doctor_verified: doctorVerified,
+      narration_text: narrationText,
+    },
+  );
 
   return response.data;
 }
@@ -187,6 +188,24 @@ export async function downloadPrescriptionPdf(
     {
       responseType: "blob",
       timeout: 30000,
+    },
+  );
+
+  return response.data;
+}
+
+export async function getPrescriptionAudio(
+  prescriptionId: string,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  const response = await api.post<Blob>(
+    `/prescriptions/${encodeURIComponent(prescriptionId)}/audio`,
+    null,
+    {
+      responseType: "blob",
+      withCredentials: true,
+      timeout: 45000,
+      signal,
     },
   );
 

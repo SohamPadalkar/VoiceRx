@@ -129,6 +129,12 @@ def initialize_database():
                 ADD COLUMN doctor_id TEXT
                     REFERENCES doctors(doctor_id)
             """)
+            
+        if "narration_text" not in columns:
+            connection.execute("""
+                ALTER TABLE prescriptions
+                ADD COLUMN narration_text TEXT
+            """)
 
         # Indexes
         connection.execute("""

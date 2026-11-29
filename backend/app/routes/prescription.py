@@ -42,6 +42,9 @@ from app.dependencies.auth import require_doctor
 from app.schemas.auth import AuthResponse
 from app.repositories.patient import get_patient_by_id
 
+from app.providers.sarvam_tts import synthesize_speech
+from app.config import settings
+
 
 router = APIRouter(
     prefix="/api/prescriptions",
@@ -310,6 +313,14 @@ async def confirm_prescription(
                 "phone": registered_phone,
             }
         )
+        
+    narration = request.narration_text.strip()
+
+    if not narration:
+        raise HTTPException(
+            status_code=400,
+            detail="Patient narration cannot be empty.",
+        )
 
     # 6. Create confirmed prescription
 
@@ -321,6 +332,7 @@ async def confirm_prescription(
         patient_id=patient_id,
         doctor_id=doctor.doctor_id,
         status="confirmed",
+        narration_text=narration,
     )
 
     # 7. Persist prescription
@@ -444,4 +456,87 @@ async def download_prescription_pdf(
         raise HTTPException(
             status_code=500,
             detail="Unable to generate prescription PDF.",
+        ) from exc
+        
+@router.post("/{prescription_id}/audio")
+async def get_prescription_audio(
+    prescription_id: str,
+    current_user: AuthResponse = Depends(get_current_user),
+):
+    confirmed = await run_in_threadpool(
+        get_prescription,
+        prescription_id,
+    )
+
+    if confirmed is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Prescription not found.",
+        )
+
+    # Verify ownership.
+
+    allowed = False
+
+    if current_user.user.role == "patient":
+        allowed = (
+            current_user.patient is not None
+            and confirmed.patient_id
+            == current_user.patient.patient_id
+        )
+
+    elif current_user.user.role == "doctor":
+        allowed = (
+            current_user.doctor is not None
+            and confirmed.doctor_id
+            == current_user.doctor.doctor_id
+        )
+
+    if not allowed:
+        raise HTTPException(
+            status_code=404,
+            detail="Prescription not found.",
+        )
+
+    if not confirmed.narration_text:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Audio instructions are unavailable "
+                "for this prescription."
+            ),
+        )
+
+    if settings.DEMO_MODE or not settings.sarvam_available:
+        raise HTTPException(
+            status_code=503,
+            detail="Audio service is currently unavailable.",
+        )
+
+    try:
+        audio_bytes = await synthesize_speech(
+            confirmed.narration_text,
+            confirmed.patient.language,
+        )
+
+        return Response(
+            content=audio_bytes,
+            media_type="audio/mpeg",
+            headers={
+                "Cache-Control": "no-store",
+                "Content-Disposition": (
+                    'inline; filename="instructions.mp3"'
+                ),
+            },
+        )
+
+    except Exception as exc:
+        logger.error(
+            "Prescription audio generation failed: %s",
+            type(exc).__name__,
+        )
+
+        raise HTTPException(
+            status_code=502,
+            detail="Unable to generate audio instructions.",
         ) from exc
