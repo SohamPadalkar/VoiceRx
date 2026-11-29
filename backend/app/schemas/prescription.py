@@ -93,3 +93,16 @@ class CorrectionResponse(BaseModel):
     summary: str
     clarification: str | None = None
     requires_review: bool = True
+    
+class ConfirmationRequest(BaseModel):
+    patient: Patient
+    prescription: Prescription
+    doctor_verified: bool = False
+
+
+class ConfirmedPrescription(BaseModel):
+    prescription_id: str
+    patient: Patient
+    prescription: Prescription
+    confirmed_at: str
+    status: Literal["confirmed"] = "confirmed"

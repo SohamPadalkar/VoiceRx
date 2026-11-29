@@ -9,20 +9,22 @@ import {
   UserRound,
   Pencil,
   Plus,
-  Trash2,
-  ShieldCheck,
   FileText,
   LoaderCircle,
+  Trash2,
 } from "lucide-react";
 
 import type {
   Patient,
   ExtractionResponse,
   Prescription,
+  ConfirmedPrescription,
 } from "../types";
 
 import VoiceCorrection from "../components/VoiceCorrection";
 import MedicineEditor from "../components/MedicineEditor";
+import ConfirmPrescription from "../components/ConfirmPrescription";
+
 
 import {
   validatePrescription,
@@ -34,7 +36,12 @@ interface ReviewPageProps {
   result: ExtractionResponse;
   transcript: string;
   onBack: () => void;
-  onUpdate: (result: ExtractionResponse) => void;
+  onUpdate: (
+    result: ExtractionResponse
+  ) => void;
+  onConfirmed: (
+    result: ConfirmedPrescription
+  ) => void;
 }
 
 type Medicine = Prescription["medicines"][number];
@@ -65,6 +72,7 @@ export default function ReviewPage({
   transcript,
   onBack,
   onUpdate,
+  onConfirmed,
 }: ReviewPageProps) {
   const { prescription, issues } = result;
 
@@ -268,19 +276,17 @@ export default function ReviewPage({
 
       {issues.length > 0 ? (
         <section
-          className={`mb-6 rounded-2xl border p-4 ${
-            hasBlockingIssues
-              ? "border-red-200 bg-red-50"
-              : "border-amber-200 bg-amber-50"
-          }`}
+          className={`mb-6 rounded-2xl border p-4 ${hasBlockingIssues
+            ? "border-red-200 bg-red-50"
+            : "border-amber-200 bg-amber-50"
+            }`}
         >
 
           <div
-            className={`flex items-center gap-2 font-semibold ${
-              hasBlockingIssues
-                ? "text-red-700"
-                : "text-amber-800"
-            }`}
+            className={`flex items-center gap-2 font-semibold ${hasBlockingIssues
+              ? "text-red-700"
+              : "text-amber-800"
+              }`}
           >
             <AlertTriangle size={20} />
 
@@ -471,11 +477,11 @@ export default function ReviewPage({
                     value={
                       medicine.dose
                         ? [
-                            medicine.dose,
-                            medicine.dose_unit,
-                          ]
-                            .filter(Boolean)
-                            .join(" ")
+                          medicine.dose,
+                          medicine.dose_unit,
+                        ]
+                          .filter(Boolean)
+                          .join(" ")
                         : null
                     }
                   />
@@ -489,7 +495,7 @@ export default function ReviewPage({
                     label="Duration"
                     value={
                       medicine.days !== null &&
-                      medicine.days !== undefined
+                        medicine.days !== undefined
                         ? `${medicine.days} days`
                         : null
                     }
@@ -714,61 +720,21 @@ export default function ReviewPage({
 
       </details>
 
+
+
       {/* Doctor verification */}
 
-      <section className="mt-6 rounded-2xl border border-primary/20 bg-primary-light p-5">
+      {/* Doctor confirmation */}
 
-        <div className="flex items-start gap-3">
-
-          <ShieldCheck
-            size={24}
-            className="shrink-0 text-primary"
-          />
-
-          <div>
-
-            <h3 className="font-heading font-bold text-ink">
-              Doctor verification required
-            </h3>
-
-            <p className="mt-2 text-sm leading-relaxed text-muted">
-              This prescription was generated with AI
-              assistance. Verify all medicine names,
-              strengths, dosages, durations and
-              instructions before approving it.
-            </p>
-
-          </div>
-
-        </div>
-
-      </section>
-
-      {/* Confirmation — next milestone */}
-
-      <div className="mt-6">
-
-        {hasBlockingIssues && (
-          <p className="mb-3 text-center text-sm font-medium text-red-600">
-            Resolve all {blockingIssues.length} required
-            validation issues before confirming.
-          </p>
-        )}
-
-        <button
-          disabled
-          className="flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-primary py-4 font-semibold text-white opacity-50"
-        >
-          <CheckCircle2 size={20} />
-          Confirm prescription
-        </button>
-
-        <p className="mt-3 text-center text-xs text-muted">
-          Prescription confirmation will be enabled
-          in the next milestone.
-        </p>
-
-      </div>
+      {!isEditing && !updating && !correctionMode && (
+        <ConfirmPrescription
+          key={JSON.stringify(prescription)}
+          patient={patient}
+          prescription={prescription}
+          hasBlockingIssues={hasBlockingIssues}
+          onConfirmed={onConfirmed}
+        />
+      )}
 
     </main>
   );

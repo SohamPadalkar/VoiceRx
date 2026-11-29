@@ -5,6 +5,8 @@ import type {
   Prescription,
   TranscriptionResponse,
   CorrectionResponse,
+  ConfirmedPrescription,
+  Patient,
 } from "../types";
 
 const api = axios.create({
@@ -134,6 +136,45 @@ export async function validatePrescription(
     "/prescriptions/validate",
     prescription
   );
+
+  return response.data;
+}
+
+export async function synthesizeSpeech(
+  text: string,
+  language: "hi-IN" | "mr-IN" | "en-IN",
+  signal?: AbortSignal
+): Promise<Blob> {
+  const response = await api.post<Blob>(
+    "/speech/synthesize",
+    {
+      text,
+      language,
+    },
+    {
+      responseType: "blob",
+      timeout: 45000,
+      signal,
+    }
+  );
+
+  return response.data;
+}
+
+export async function confirmPrescription(
+  patient: Patient,
+  prescription: Prescription,
+  doctorVerified: boolean
+): Promise<ConfirmedPrescription> {
+  const response =
+    await api.post<ConfirmedPrescription>(
+      "/prescriptions/confirm",
+      {
+        patient,
+        prescription,
+        doctor_verified: doctorVerified,
+      }
+    );
 
   return response.data;
 }

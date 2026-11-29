@@ -58,3 +58,11 @@ export interface CorrectionResponse extends ExtractionResponse {
   clarification: string | null;
 }
 
+export interface ConfirmedPrescription {
+  prescription_id: string;
+  patient: Patient;
+  prescription: Prescription;
+  confirmed_at: string;
+  status: "confirmed";
+}
+

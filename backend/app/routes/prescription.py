@@ -3,6 +3,9 @@ import asyncio
 
 from fastapi import APIRouter, HTTPException
 
+from datetime import datetime, timezone
+from uuid import uuid4
+
 from app.config import settings
 from app.schemas.prescription import (
     ExtractionRequest,
@@ -13,6 +16,8 @@ from app.schemas.prescription import (
     CorrectionResponse,
     Prescription,
     ExtractionResponse,
+    ConfirmationRequest,
+    ConfirmedPrescription,
 )
 
 from app.providers.gemini import extract_prescription
@@ -174,3 +179,70 @@ async def validate_draft(prescription: Prescription):
         issues=issues,
         requires_review=True,
     )
+    
+@router.post(
+    "/confirm",
+    response_model=ConfirmedPrescription,
+)
+async def confirm_prescription(
+    request: ConfirmationRequest,
+):
+    if not request.patient.consent:
+        raise HTTPException(
+            status_code=400,
+            detail="Patient consent is required.",
+        )
+
+    if not request.doctor_verified:
+        raise HTTPException(
+            status_code=400,
+            detail="Doctor verification is required.",
+        )
+
+    issues = validate_prescription(
+        request.prescription
+    )
+
+    blocking_issues = [
+        issue
+        for issue in issues
+        if issue.severity == "blocking"
+    ]
+
+    if blocking_issues:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "Resolve all required validation "
+                "issues before confirmation."
+            ),
+        )
+
+    prescription = request.prescription
+
+    if (
+        not prescription.medicines
+        and not any(
+            advice.strip()
+            for advice in prescription.advice
+        )
+        and not (
+            prescription.follow_up or ""
+        ).strip()
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Cannot confirm an empty prescription.",
+        )
+
+    confirmed = ConfirmedPrescription(
+        prescription_id=f"VRX-{uuid4().hex.upper()}",
+        patient=request.patient,
+        prescription=prescription,
+        confirmed_at=datetime.now(
+            timezone.utc
+        ).isoformat(),
+        status="confirmed",
+    )
+
+    return confirmed
