@@ -3,6 +3,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+
+from app.services.demo import seed_demo_accounts
+
 from app.database import initialize_database
 from app.config import settings
 
@@ -15,12 +18,29 @@ from app.routes.patient import router as patient_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+
     initialize_database()
 
     print(
         "VoiceRx database initialized.",
         flush=True,
     )
+
+    if settings.DEMO_MODE:
+
+        seed_demo_accounts()
+
+        print(
+            "VoiceRx is running in DEMO MODE.",
+            flush=True,
+        )
+
+    else:
+
+        print(
+            "VoiceRx is running in LIVE MODE.",
+            flush=True,
+        )
 
     yield
 
@@ -33,10 +53,7 @@ app = FastAPI(
 )
 
 
-ALLOWED_ORIGINS = {
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-}
+ALLOWED_ORIGINS = settings.allowed_origins
 
 
 @app.middleware("http")

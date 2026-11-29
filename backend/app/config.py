@@ -32,6 +32,19 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore"
     )
+    
+    ALLOWED_ORIGINS: str = (
+    "http://localhost:5173,"
+    "http://127.0.0.1:5173"
+    )
+
+    @property
+    def allowed_origins(self) -> set[str]:
+        return {
+            origin.strip()
+            for origin in self.ALLOWED_ORIGINS.split(",")
+            if origin.strip()
+        }
 
     @property
     def sarvam_available(self) -> bool:

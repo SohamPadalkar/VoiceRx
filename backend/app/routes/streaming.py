@@ -66,10 +66,7 @@ async def stream_speech(websocket: WebSocket):
     
     origin = websocket.headers.get("origin")
 
-    if origin not in {
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-    }:
+    if origin not in settings.allowed_origins:
         await websocket.close(code=1008)
         return
 
