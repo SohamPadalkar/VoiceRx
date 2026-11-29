@@ -1,10 +1,10 @@
 .venv
+venv
 __pycache__
+**/__pycache__
 *.pyc
+.pytest_cache
 .env
 .env.*
-.pytest_cache
-recordings
-generated
-uploads
-*.db
+data/
+.git

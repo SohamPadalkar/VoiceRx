@@ -2,8 +2,15 @@ import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 
+from app.config import settings
+
 DATABASE_DIR = Path(__file__).resolve().parents[1] / "data"
-DATABASE_PATH = DATABASE_DIR / "voicerx.db"
+
+DATABASE_PATH = DATABASE_DIR / (
+    "voicerx-demo.db"
+    if settings.DEMO_MODE
+    else "voicerx.db"
+)
 
 
 @contextmanager

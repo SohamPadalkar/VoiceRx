@@ -15,6 +15,8 @@ import {
 import type { LoginRequest } from "../types/auth";
 import { getApiError } from "../services/api";
 
+import DemoLogin from "../components/DemoLogin";
+
 interface LoginPageProps {
   onLogin: (credentials: LoginRequest) => Promise<unknown>;
   onRegister: () => void;
@@ -193,6 +195,11 @@ export default function LoginPage({
               )}
             </button>
           </form>
+
+          <DemoLogin
+            onLogin={onLogin}
+            disabled={loading}
+          />
 
           <div className="mt-6 text-center text-sm text-muted">
             New patient?{" "}
