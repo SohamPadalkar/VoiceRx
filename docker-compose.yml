@@ -1,22 +1,56 @@
 services:
   backend:
-    build: ./backend
+    build:
+      context: ./backend
+
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
+
     environment:
-      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
-      GEMINI_FALLBACK_MODEL: ${GEMINI_FALLBACK_MODEL:-gemini-3.1-flash-lite}
-      WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
-      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
-      DEMO_MODE: ${DEMO_MODE:-true}
+      DEMO_MODE: "${DEMO_MODE:-true}"
+
+      SARVAM_API_KEY: "${SARVAM_API_KEY:-}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+
+      SARVAM_STT_MODEL: "${SARVAM_STT_MODEL:-saaras:v4}"
+
+      GEMINI_MODEL: "${GEMINI_MODEL:-gemini-3.5-flash-lite}"
+      GEMINI_FALLBACK_MODEL: "${GEMINI_FALLBACK_MODEL:-gemini-3.1-flash-lite}"
+
+      SESSION_DURATION_DAYS: "${SESSION_DURATION_DAYS:-30}"
+      SESSION_COOKIE_NAME: "voicerx_session"
+      COOKIE_SECURE: "false"
+
+      ALLOWED_ORIGINS: "http://localhost:5173,http://127.0.0.1:5173"
+
+    volumes:
+      - voicerx_data:/app/data
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"
+
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+
     ports:
-      - "5173:5173"
+      - "127.0.0.1:5173:5173"
+
     environment:
-      BACKEND_URL: http://backend:8000
+      BACKEND_URL: "http://backend:8000"
+
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+
+volumes:
+  voicerx_data:
