@@ -74,8 +74,8 @@ Patients receive the confirmed prescription in their personal account, where the
 
 ## 🚀 Try VoiceRx
 
-- **Live Demo:** [Launch VoiceRx](YOUR_RENDER_URL)
-- **Product Demo:** [Watch on YouTube](YOUR_YOUTUBE_URL)
+- **Live Demo:** [Launch VoiceRx](https://voicerx-4qdt.onrender.com/)
+- **Product Demo:** [Watch on YouTube](https://youtu.be/v4qDcgHEbVQ)
 
 ### Demo Access
 
