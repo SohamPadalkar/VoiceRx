@@ -102,7 +102,7 @@ async def stream_speech(websocket: WebSocket):
 
     await websocket.accept()
 
-    await websocket.accept()
+    
 
     if settings.DEMO_MODE or not settings.sarvam_available:
         await websocket.send_json({
