@@ -1,11 +1,13 @@
+
 from contextlib import asynccontextmanager
+from pathlib import Path
+import os
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.routes.demo import router as demo_router
-
-
 from app.services.demo import seed_demo_accounts
 
 from app.database import initialize_database
@@ -55,7 +57,13 @@ app = FastAPI(
 )
 
 
-ALLOWED_ORIGINS = settings.allowed_origins
+ALLOWED_ORIGINS = set(settings.allowed_origins)
+
+# Allow the public Render deployment origin
+render_url = os.getenv("RENDER_EXTERNAL_URL")
+
+if render_url:
+    ALLOWED_ORIGINS.add(render_url.rstrip("/"))
 
 
 @app.middleware("http")
@@ -108,3 +116,24 @@ async def health_check():
             "whatsapp": settings.whatsapp_available,
         },
     }
+
+
+# Serve the compiled React frontend in production.
+# Keep this AFTER all API routes.
+STATIC_DIR = Path(__file__).resolve().parents[1] / "static"
+
+if STATIC_DIR.is_dir():
+
+    app.mount(
+        "/",
+        StaticFiles(
+            directory=str(STATIC_DIR),
+            html=True,
+        ),
+        name="frontend",
+    )
+
+    print(
+        "VoiceRx production frontend mounted.",
+        flush=True,
+    )
