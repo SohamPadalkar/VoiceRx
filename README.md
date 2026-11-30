@@ -72,6 +72,28 @@ Patients receive the confirmed prescription in their personal account, where the
 6. A digital prescription becomes available in the patient's account.
 7. The patient can read, listen to or download the prescription.
 
+## 🚀 Try VoiceRx
+
+- **Live Demo:** [Launch VoiceRx](YOUR_RENDER_URL)
+- **Product Demo:** [Watch on YouTube](YOUR_YOUTUBE_URL)
+
+### Demo Access
+
+The hosted application runs in demo mode.
+No API keys or local installation required.
+
+| Role | Email | Password |
+|------|-------|----------|
+| Doctor | doctor@voicerx.demo | VoiceRxDemo123 |
+| Patient | patient@voicerx.demo | VoiceRxDemo123 |
+
+> The live demo uses fictional consultations and simulated AI
+> extraction. Watch the product demonstration video to see
+> real-time microphone recording and live AI capabilities.
+
+> The hosted service may take a minute to wake up after
+> inactivity. Please do not enter real patient information.
+
 ## Technology Stack
 
 | Layer | Technology |
